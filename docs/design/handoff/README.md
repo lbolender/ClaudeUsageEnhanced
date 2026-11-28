@@ -201,3 +201,57 @@ Linien-Icons im 20-px-Raster, Strichstärke 1,5 px, runde Enden und Ecken.
 Benennung wie im Bestand: `-dark` ist die weiße Fassung für das dunkle Theme, `-light` die dunkle Fassung für das helle Theme. Die neuen Dateien nach `ClaudeUsage/Assets/icons/` kopieren und in `BandIcons.cs` je nach `dockIcons` auswählen.
 
 Das Claude-Symbol im Kopf des Flyouts (`claude-filled.svg`) bleibt in beiden Einstellungen unverändert.
+
+## 10. Nachtrag: Layout „Pace“ und Kostenanzeige
+
+Stand: 28.11.2026. Ergänzt die Abschnitte 1 bis 9; diese gelten unverändert für die vier bisherigen Layouts.
+
+### Entscheidung
+
+- **Neues Standard-Layout ist `pace`.** Die Layouts A bis D bleiben wählbar. `flyoutLayout` hat damit die Werte `pace` (Pace, Standard), `rows`, `tiles`, `rings`, `focus`.
+- Neue Einstellung `dockCost` (Cost in dock, Schalter, Standard an): viertes Dock-Element mit den heutigen Kosten.
+- Die Markenfarbe bleibt Warnfarbe. Neu warnt sie auch, wenn ein Limit laut Prognose vor dem Reset leer läuft.
+
+### Pace-Zeile
+
+Aufbau wie Variante B, je Limit eine Zeile unter einer Trennlinie:
+
+| Spalte | Breite | Inhalt |
+|---|---|---|
+| links | 190 px | Bezeichnung (fett), darunter „Resets …“. Warndreieck bei knapp oder „Runs out“. |
+| Mitte | Rest | Verlaufsdiagramm 344 px breit; 44 px hoch bei bis zu 3 Limits, 32 px bei 4 |
+| rechts | 132 px | Wert rechtsbündig (bei 4 Limits eine Textstufe kleiner), darunter das Urteil klein und gedämpft |
+
+Ist für ein Limit noch nichts aufgezeichnet oder keine Reset-Zeit bekannt, steht in der Mitte der Balken aus Variante B.
+
+### Diagramm
+
+Burn-down passend zu „% left“: Zeit von links (Fensterbeginn) nach rechts (Reset), Rest von oben (100 %) nach unten (0 %). Innenabstand 5 px. Kein Text im Bild.
+
+| Element | Darstellung |
+|---|---|
+| Nulllinie | 1 px, Spurfarbe `#808080` mit 28 % |
+| Ideallinie | Diagonale von 100 % am Fensterbeginn zu 0 % am Reset, 1 px, Spurfarbe |
+| Vorheriges Fenster | 1 px, Spurfarbe mit 40 %, gepunktet (1 / 3) |
+| Verlauf | 2 px in `#8A8A8A`, Fläche darunter in `#8A8A8A` mit 16 % |
+| Lücke im Verlauf | 1,5 px, gepunktet (0,5 / 3,5), 70 %; ab 20 Minuten ohne Messwert |
+| Aktueller Stand | Kreis, Radius 3,5 px |
+| Prognose | 1,5 px, gestrichelt (3 / 3,5), 75 %, bis zum Reset |
+| Prognose „Runs out“ | wie oben in `#D97757` mit 100 %, endet an der Nulllinie mit einer 5 px hohen Marke; der Kreis ist ebenfalls `#D97757` |
+
+### Urteile (exakte Texte)
+
+`On track`, `Tight`, `Idle`, `Runs out 15:50` (heute) bzw. `Runs out Mon 21:00` (anderer Tag). Ohne Urteil bleibt die Zeile unter dem Wert leer. Im Dock ersetzt `runs out 15:50` die Reset-Angabe im Untertitel.
+
+### Kostenanzeige
+
+- **Kopfzeile aller Layouts:** zwischen Tarif und „Last updated …“, zentriert, klein und gedämpft: `API value · today $12.40 · Nov $318`. Während des ersten Scans `API value · calculating…`. Im Zustand „Veraltet“ entfällt die Zeile zugunsten des Grundes.
+- **Beträge:** unter 100 $ mit zwei Nachkommastellen, darüber ganzzahlig mit Tausendertrennung (`$3,136`), ab 10 000 $ als `$12.3k`. Fehlt für ein Modell der Preis, steht `≥ ` davor.
+- **Kostenseite** („Cost details“ in der Befehlsleiste, auch als eigener Befehl): drei Kennzahlen (Today, Monat, Monat hochgerechnet), Säulendiagramm 730 × 40 px mit einer Säule je Tag (heute 100 %, frühere Tage 55 %, künftige Tage nur als 2-px-Strich), darunter bis zu vier Modellzeilen mit Balken (Anteil am teuersten Modell), Monatsbetrag und Betrag heute.
+- **Dock:** Titel `$12.40`, Untertitel `today · API value`, Icon `cost-light.svg` / `cost-dark.svg` (20 px, 1,5 px Strich, Münze mit Dollarzeichen).
+
+### Noch am Gerät zu prüfen
+
+- Passt das Pace-Layout mit 4 Limits ohne Scrollen in die 330 px, und bricht `Runs out Mon 21:00` in 132 px nicht um? Ausweichlösung: Urteil in die Reset-Zeile links.
+- Bleibt die Kopfzeile mit Tarif, Kostenzeile und „Last updated …“ einzeilig?
+

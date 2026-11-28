@@ -14,9 +14,11 @@ A PowerToys Command Palette extension that pins your Claude Code subscription li
 
 - **⚡ Dock band**: live indicator of your 5-hour session and weekly limit (% left, side by side), plus the weekly Fable limit on plans that have one; hover any value for its reset time
 - **📊 Stats flyout**: your plan, session, weekly, and per-model limits with progress bars or rings, reset times and a one-click refresh, styled after the Windows 11 widgets
-- **🎛️ Four layouts**: choose Rows (default), Tiles, Rings or Focus under *Settings → Extensions → ClaudeUsage*; the dock icons can be switched between New and Classic there too
-- **🎨 Smart color alerts**: icons follow your light/dark theme, and a limit with less than 20% left turns the brand color in the dock and gets a warning mark in the flyout
-- **🔒 Zero telemetry**: talks only to Anthropic's official usage endpoint with the token Claude Code already stores locally; nothing else leaves your machine
+- **📈 Pace charts**: the default layout draws a burn-down chart for every limit: how your usage developed in the current window, the even pace as a guide line, and a projection to the reset. A verdict next to it says whether you are on track or when the limit will run out at the current rate
+- **💵 API value**: what today's and this month's Claude Code usage would have cost at API list prices, in the flyout header, as an optional dock item and on a cost page with a per-day chart and a per-model split
+- **🎛️ Five layouts**: choose Pace (default), Rows, Tiles, Rings or Focus under *Settings → Extensions → ClaudeUsage*; the dock icons can be switched between New and Classic there too
+- **🎨 Smart color alerts**: icons follow your light/dark theme, and a limit with less than 20% left, or one projected to run out before its reset, turns the brand color in the dock and gets a warning mark in the flyout
+- **🔒 Zero telemetry**: talks only to Anthropic's official usage endpoint with the token Claude Code already stores locally; nothing else leaves your machine. The cost figures are computed on your PC from token counts in Claude Code's own transcript files
 
 ## Requirements
 
@@ -53,6 +55,33 @@ ClaudeUsage reads your Claude Code OAuth token from `%USERPROFILE%\.claude\.cred
 
 No token is logged or displayed. The endpoint is internal/undocumented (the same one Claude Code's own UI uses to show its rate limits), so it can change without notice.
 
+### Pace charts
+
+Every successful request is also stored as a reading per limit, so the flyout can draw how the current window developed. The readings are kept in `history.jsonl` next to the extension's settings and survive a restart; the previous window is kept as a faint comparison line. Stretches without readings (PC off, expired login) are drawn dotted.
+
+The projection extends your recent rate to the reset: the last 45 minutes for the 5-hour session, the last 24 hours for the weekly limits. The verdict is one of:
+
+| Verdict | Meaning |
+|---|---|
+| `On track` | At the current rate less than 90% is used by the reset |
+| `Tight` | The projection ends between 90% and 100% |
+| `Runs out {time}` | The limit is projected to hit 0% left at `{time}`, before the reset |
+| `Idle` | Nothing was used recently |
+| *(none)* | Too early in the window, or no reset time known |
+
+A weekly limit only reports `Runs out` when the average since the start of the week overshoots as well; a single busy day is not extrapolated over nights and the weekend. A verdict changes only after two readings in a row agree, so it does not flicker.
+
+### API value
+
+The cost figures answer "what would this usage have cost on the API?". ClaudeUsage reads the token counts Claude Code writes into its transcripts under `%USERPROFILE%\.claude\projects` (including subagent and workflow transcripts) and multiplies them with Anthropic's API list prices: input, output, 5-minute and 1-hour cache writes, cache reads and web searches, each at the rate of the model that was used. Only token counts, model names, message ids and timestamps are read, never the conversation, and nothing is sent anywhere.
+
+Good to know:
+
+- **Claude Code on this PC only.** Usage on claude.ai, in the desktop app or on another machine is not in these files and not in the totals.
+- **Totals are kept separately.** Claude Code deletes old transcripts after a while. ClaudeUsage keeps its own daily totals in `cost-ledger.json`, so the month stays correct. Usage from before the first run that is already deleted cannot be recovered.
+- **List prices, not your bill.** A subscription is not billed per token; the figure is a comparison value. Models missing from the built-in price table are priced from the table Claude Code caches in `%USERPROFILE%\.claude.json`; if a model has no price at all, the totals are marked with `≥`.
+- Days and months follow your local time zone.
+
 ## Troubleshooting
 
 The dock band reports its state instead of numbers when something is wrong:
@@ -71,7 +100,8 @@ For a full trace, create an empty file `%TEMP%\claudeusage-debug.on` and check `
 
 ## Development
 
-- Edit source files in `ClaudeUsage/` (C# 12, .NET 9.0-windows)
+- Edit source files in `ClaudeUsage/` (C#, .NET 9.0-windows)
+- Run the unit tests with `dotnet test ClaudeUsage.Tests`; they cover the pace projection, the history file, the transcript parser and the cost totals
 - Bump the version in `Package.appxmanifest`, then run `build-and-install.ps1`
 - Check PowerShell output for build errors
 

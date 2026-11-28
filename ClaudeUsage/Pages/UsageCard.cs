@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using ClaudeUsage.History;
 
 namespace ClaudeUsage.Pages;
 
 /// <summary>
-/// Builds the Adaptive Card of the usage flyout in one of four layouts (docs/design/handoff):
-/// rows (B, default), tiles (A), rings (C) and focus (D). Text always comes from host text styles;
-/// bars, rings and symbols are SVG images from <see cref="UsageGraphics"/>.
+/// Builds the Adaptive Card of the usage flyout in one of five layouts (docs/design/handoff):
+/// pace (default), rows (B), tiles (A), rings (C) and focus (D). Text always comes from host text
+/// styles; charts, bars, rings and symbols are SVG images from <see cref="UsageGraphics"/>.
 /// </summary>
 internal static class UsageCard
 {
@@ -15,28 +16,42 @@ internal static class UsageCard
 
     public static bool IsLow(int percentLeft) => percentLeft < LowThreshold;
 
-    private sealed record Limit(string Label, int PercentLeft, string Resets)
+    private sealed record Limit(string Key, string Label, int PercentLeft, string Resets)
     {
         public bool Low => IsLow(PercentLeft);
+
+        /// <summary>History of the current window; only set in the pace layout.</summary>
+        public PaceView? Pace { get; init; }
+
+        /// <summary>Gets the warning triangle: little left, or projected to run out before the reset.</summary>
+        public bool Warn => Low || Pace?.Pace.Verdict == PaceVerdict.RunsOut;
     }
 
-    public static string Build(UsageResult result, string layout)
+    /// <param name="history">Recorded usage for the pace layout; without it that layout shows plain bars.</param>
+    /// <param name="costLine">Cost text for the header, or null to leave it out.</param>
+    public static string Build(UsageResult result, string layout, UsageHistory? history = null, string? costLine = null)
     {
         var body = new JsonArray();
         var snapshot = result.Snapshot;
         if (snapshot == null)
         {
             // Rows draws the message on the base surface under a separator, the other layouts in a tile
-            body.Add(layout == UsageSettings.LayoutRows
+            body.Add(layout is UsageSettings.LayoutRows or UsageSettings.LayoutPace
                 ? Container(ErrorBlock(result), separator: true, spacing: "medium")
                 : Tile([ErrorBlock(result)]));
         }
         else
         {
-            body.Add(Header(result, snapshot));
+            body.Add(Header(result, snapshot, costLine));
             var limits = Limits(snapshot);
+            if (layout == UsageSettings.LayoutPace && history != null)
+            {
+                var now = DateTime.UtcNow;
+                limits = limits.Select(l => l with { Pace = history.GetView(l.Key, now) }).ToList();
+            }
             var blocks = layout switch
             {
+                UsageSettings.LayoutPace => Pace(limits),
                 UsageSettings.LayoutTiles => Tiles(limits),
                 UsageSettings.LayoutRings => Rings(limits),
                 UsageSettings.LayoutFocus => Focus(limits),
@@ -61,12 +76,12 @@ internal static class UsageCard
     {
         var limits = new List<Limit>
         {
-            new("Session (5h)", Percent(snapshot.SessionLeftPercent), "Resets " + FormatReset(snapshot.SessionResetsAt, "HH:mm")),
-            new("Week (all models)", Percent(snapshot.WeeklyLeftPercent), "Resets " + FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")),
+            new(UsageHistory.SessionKey, "Session (5h)", Percent(snapshot.SessionLeftPercent), "Resets " + FormatReset(snapshot.SessionResetsAt, "HH:mm")),
+            new(UsageHistory.WeekKey, "Week (all models)", Percent(snapshot.WeeklyLeftPercent), "Resets " + FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")),
         };
         // The designs cover up to four limits: the two general ones and up to two per-model ones
         limits.AddRange(snapshot.ModelLimits.Take(2).Select(l => new Limit(
-            $"Week — {l.ModelDisplayName}", Math.Clamp(l.PercentLeft, 0, 100), "Resets " + FormatReset(l.ResetsAt, "ddd HH:mm"))));
+            UsageHistory.ModelKey(l.ModelDisplayName!), $"Week — {l.ModelDisplayName}", Math.Clamp(l.PercentLeft, 0, 100), "Resets " + FormatReset(l.ResetsAt, "ddd HH:mm"))));
         return limits;
     }
 
@@ -75,16 +90,74 @@ internal static class UsageCard
     private static string FormatReset(DateTime? resetsAtUtc, string format) =>
         resetsAtUtc?.ToLocalTime().ToString(format, CultureInfo.InvariantCulture) ?? "—";
 
-    // First line: plan on the left, "Last updated" (or the stale reason in warning color) on the right
-    private static JsonObject Header(UsageResult result, UsageSnapshot snapshot)
+    // First line: plan on the left, "Last updated" (or the stale reason in warning color) on the right,
+    // the cost line between them. The stale reason needs the room, so the cost line gives way to it.
+    private static JsonObject Header(UsageResult result, UsageSnapshot snapshot, string? costLine)
     {
-        var status = result.IsStale
-            ? Text($"Showing data from {snapshot.FetchedAt.ToLocalTime():HH:mm} — {DescribeFailure(result)}",
-                "small", color: "warning", align: "right", wrap: true)
-            : Text($"Last updated {snapshot.FetchedAt.ToLocalTime():HH:mm}", "small", subtle: true, align: "right");
-        return ColumnSet(null,
-            Col("auto", Text(snapshot.Plan ?? "", "small", subtle: true)),
-            Col("stretch", status));
+        var plan = Col("auto", Text(snapshot.Plan ?? "", "small", subtle: true));
+        if (result.IsStale)
+        {
+            return ColumnSet(null, plan, Col("stretch",
+                Text($"Showing data from {snapshot.FetchedAt.ToLocalTime():HH:mm} — {DescribeFailure(result)}",
+                    "small", color: "warning", align: "right", wrap: true)));
+        }
+
+        var updated = Text($"Last updated {snapshot.FetchedAt.ToLocalTime():HH:mm}", "small", subtle: true, align: "right");
+        return costLine == null
+            ? ColumnSet(null, plan, Col("stretch", updated))
+            : ColumnSet(null, plan, Col("stretch", Text(costLine, "small", subtle: true, align: "center")), Col("auto", updated));
+    }
+
+    // ── Pace: one line per limit with the burn-down chart of its window and a verdict ──
+
+    private static IEnumerable<JsonNode> Pace(List<Limit> limits)
+    {
+        // Four limits only fit the flyout height with a lower chart and a smaller value
+        var compact = limits.Count > 3;
+        var chartHeight = compact ? 32 : 44;
+        const int chartWidth = 344;
+        return limits.Select(limit =>
+        {
+            var chart = limit.Pace != null
+                ? Image(UsageGraphics.Pace(chartWidth, chartHeight, limit.Pace), chartWidth, chartHeight)
+                // Nothing recorded yet (or no reset time): the plain bar still shows the level
+                : Image(UsageGraphics.Bar(chartWidth, 8, limit.PercentLeft, limit.Low), chartWidth, 8);
+            var value = new List<JsonNode> { Value(limit.PercentLeft, compact ? "large" : "extraLarge", align: "right") };
+            var verdict = limit.Pace != null ? DescribePace(limit.Pace.Pace) : "";
+            if (verdict.Length > 0)
+            {
+                value.Add(Text(verdict, "small", subtle: true, align: "right", spacing: "none"));
+            }
+            return (JsonNode)Container(
+                ColumnSet(null,
+                    VCenter(Col("190px",
+                        Label(limit, bold: true),
+                        Text(limit.Resets, "small", subtle: true, spacing: "small"))),
+                    VCenter(Col("stretch", chart), "large"),
+                    VCenter(Col("132px", value.ToArray()), "large")),
+                separator: true, spacing: compact ? "small" : "medium");
+        });
+    }
+
+    /// <summary>The verdict in words, e.g. "On track" or "Runs out Mon 21:00"; empty when there is none.</summary>
+    internal static string DescribePace(PaceResult pace) => pace.Verdict switch
+    {
+        PaceVerdict.OnTrack => "On track",
+        PaceVerdict.Tight => "Tight",
+        PaceVerdict.Idle => "Idle",
+        PaceVerdict.RunsOut => "Runs out " + FormatRunsOut(pace.RunsOutAt),
+        _ => "",
+    };
+
+    /// <summary>Time of day, with the weekday unless it is today; "early" when the time is not known.</summary>
+    internal static string FormatRunsOut(DateTime? runsOutAtUtc)
+    {
+        if (runsOutAtUtc == null)
+        {
+            return "early";
+        }
+        var local = runsOutAtUtc.Value.ToLocalTime();
+        return local.ToString(local.Date == DateTime.Now.Date ? "HH:mm" : "ddd HH:mm", CultureInfo.InvariantCulture);
     }
 
     // ── B · rows: one line per limit on the base surface, separator above each ──
@@ -212,7 +285,7 @@ internal static class UsageCard
     private static JsonObject Label(Limit limit, bool bold = false, bool subtle = false, string? spacing = null)
     {
         var label = Text(limit.Label, "default", bold: bold, subtle: subtle, spacing: spacing);
-        if (!limit.Low)
+        if (!limit.Warn)
         {
             return label;
         }
@@ -224,14 +297,14 @@ internal static class UsageCard
         return set;
     }
 
-    private static JsonObject Tile(IEnumerable<JsonNode> items) => new()
+    internal static JsonObject Tile(IEnumerable<JsonNode> items) => new()
     {
         ["type"] = "Container",
         ["style"] = "emphasis",
         ["items"] = new JsonArray(items.ToArray()),
     };
 
-    private static JsonObject Container(JsonNode item, bool separator, string spacing) => new()
+    internal static JsonObject Container(JsonNode item, bool separator, string spacing) => new()
     {
         ["type"] = "Container",
         ["separator"] = separator,
@@ -239,26 +312,26 @@ internal static class UsageCard
         ["items"] = new JsonArray(item),
     };
 
-    private static JsonObject Col(string width, params JsonNode[] items) => new()
+    internal static JsonObject Col(string width, params JsonNode[] items) => new()
     {
         ["type"] = "Column",
         ["width"] = width,
         ["items"] = new JsonArray(items),
     };
 
-    private static JsonObject VCenter(JsonObject column, string? spacing = null)
+    internal static JsonObject VCenter(JsonObject column, string? spacing = null)
     {
         column["verticalContentAlignment"] = "center";
         return spacing != null ? SetSpacing(column, spacing) : column;
     }
 
-    private static JsonObject SetSpacing(JsonObject element, string spacing)
+    internal static JsonObject SetSpacing(JsonObject element, string spacing)
     {
         element["spacing"] = spacing;
         return element;
     }
 
-    private static JsonObject ColumnSet(string? spacing, params JsonObject[] columns)
+    internal static JsonObject ColumnSet(string? spacing, params JsonObject[] columns)
     {
         var set = new JsonObject
         {
@@ -272,7 +345,7 @@ internal static class UsageCard
         return set;
     }
 
-    private static JsonObject Text(string text, string size, bool bold = false, bool subtle = false,
+    internal static JsonObject Text(string text, string size, bool bold = false, bool subtle = false,
         string? color = null, string? align = null, bool wrap = false, string? spacing = null)
     {
         var block = new JsonObject
@@ -308,7 +381,7 @@ internal static class UsageCard
         return block;
     }
 
-    private static JsonObject Image(string url, int width, int height, string? spacing = null)
+    internal static JsonObject Image(string url, int width, int height, string? spacing = null)
     {
         var image = new JsonObject
         {

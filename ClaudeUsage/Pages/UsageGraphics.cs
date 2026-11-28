@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ClaudeUsage.History;
 
 namespace ClaudeUsage.Pages;
 
@@ -48,6 +49,174 @@ internal static class UsageGraphics
         {
             var dash = $"{F(circumference * percent / 100.0)} {F(circumference)}";
             sb.Append(Inv($"<circle cx=\"{center}\" cy=\"{center}\" r=\"{F(radius)}\" stroke=\"{(low ? Warn : Fill)}\" stroke-linecap=\"round\" stroke-dasharray=\"{dash}\" transform=\"rotate(-90 {center} {center})\"/>"));
+        }
+        sb.Append("</svg>");
+        return DataUri(sb.ToString());
+    }
+
+    /// <summary>
+    /// Burn-down chart of one limit's window: time runs left to right from the window start to the
+    /// reset, the share left runs from 100 % at the top to 0 % at the bottom. It shows the even pace
+    /// as a diagonal, the previous window faintly, the recorded course with its gaps dotted, and the
+    /// projection dashed. A projection that hits zero before the reset is drawn in the warning color.
+    /// </summary>
+    public static string Pace(int width, int height, PaceView view)
+    {
+        const double padX = 5, padY = 5;
+        var plotWidth = width - 2 * padX;
+        var plotHeight = height - 2 * padY;
+        var span = (view.ResetsAt - view.WindowStart).TotalSeconds;
+
+        double X(DateTime time) => padX + Math.Clamp((time - view.WindowStart).TotalSeconds / span, 0, 1) * plotWidth;
+        double Y(double used) => padY + Math.Clamp(used, 0, 100) / 100 * plotHeight;
+        string P(double x, double y) => F(x) + " " + F(y);
+
+        var sb = new StringBuilder();
+        sb.Append(Inv($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"));
+
+        // Zero line and the even pace that would use the limit up exactly at the reset
+        var left = F(padX);
+        var right = F(padX + plotWidth);
+        var top = F(Y(0));
+        var bottom = F(Y(100));
+        sb.Append(Inv($"<path d=\"M{left} {bottom}H{right}\" stroke=\"{Track}\" stroke-opacity=\"{TrackOpacity}\" stroke-width=\"1\"/>"));
+        sb.Append(Inv($"<path d=\"M{left} {top}L{right} {bottom}\" stroke=\"{Track}\" stroke-opacity=\"{TrackOpacity}\" stroke-width=\"1\"/>"));
+
+        // Previous window, placed by its own start
+        if (view.Previous is { Count: > 0 } previous && view.PreviousStart is { } previousStart)
+        {
+            var path = new StringBuilder("M" + P(padX, Y(0)));
+            foreach (var sample in Thin(previous.Select(s => (padX + Math.Clamp((s.Time - previousStart).TotalSeconds / span, 0, 1) * plotWidth, Y(s.Used)))))
+            {
+                path.Append("L" + P(sample.X, sample.Y));
+            }
+            sb.Append(Inv($"<path d=\"{path}\" stroke=\"{Track}\" stroke-opacity=\"0.4\" stroke-width=\"1\" stroke-dasharray=\"1 3\"/>"));
+        }
+
+        if (view.Samples.Count > 0)
+        {
+            // The window start is a known point: nothing was used yet
+            var times = new List<DateTime> { view.WindowStart };
+            var points = new List<(double X, double Y)> { (padX, Y(0)) };
+            foreach (var sample in view.Samples)
+            {
+                if (sample.Time > times[^1])
+                {
+                    times.Add(sample.Time);
+                    points.Add((X(sample.Time), Y(sample.Used)));
+                }
+            }
+
+            var area = new StringBuilder("M" + P(points[0].X, Y(100)));
+            var solid = new StringBuilder();
+            var gaps = new StringBuilder();
+            var penDown = false;
+            var lastDrawn = points[0];
+            area.Append("L" + P(points[0].X, points[0].Y));
+            for (var i = 1; i < points.Count; i++)
+            {
+                var isLast = i == points.Count - 1;
+                var isGap = times[i] - times[i - 1] > UsageHistory.GapThreshold;
+                // Several samples on one pixel column add nothing; gaps and the last point always count
+                if (!isLast && !isGap && points[i].X - lastDrawn.X < 0.75)
+                {
+                    continue;
+                }
+
+                area.Append("L" + P(points[i].X, points[i].Y));
+                if (isGap)
+                {
+                    gaps.Append("M" + P(lastDrawn.X, lastDrawn.Y) + "L" + P(points[i].X, points[i].Y));
+                    penDown = false;
+                }
+                else
+                {
+                    solid.Append((penDown ? "" : "M" + P(lastDrawn.X, lastDrawn.Y)) + "L" + P(points[i].X, points[i].Y));
+                    penDown = true;
+                }
+                lastDrawn = points[i];
+            }
+            area.Append("L" + P(lastDrawn.X, Y(100)) + "Z");
+
+            var runsOut = view.Pace.Verdict == PaceVerdict.RunsOut;
+            var accent = runsOut ? Warn : Fill;
+            sb.Append(Inv($"<path d=\"{area}\" fill=\"{Fill}\" fill-opacity=\"0.16\"/>"));
+            if (gaps.Length > 0)
+            {
+                sb.Append(Inv($"<path d=\"{gaps}\" stroke=\"{Fill}\" stroke-opacity=\"0.7\" stroke-width=\"1.5\" stroke-dasharray=\"0.5 3.5\"/>"));
+            }
+            if (solid.Length > 0)
+            {
+                sb.Append(Inv($"<path d=\"{solid}\" stroke=\"{Fill}\" stroke-width=\"2\"/>"));
+            }
+
+            // Projection from the latest reading on
+            var now = points[^1];
+            (double X, double Y)? end = view.Pace.Verdict switch
+            {
+                PaceVerdict.RunsOut when view.Pace.RunsOutAt is { } at => (X(at), Y(100)),
+                PaceVerdict.OnTrack or PaceVerdict.Tight => (padX + plotWidth, Y(view.Pace.ProjectedUsed)),
+                PaceVerdict.Idle => (padX + plotWidth, now.Y),
+                _ => null,
+            };
+            if (end is { } target && target.X > now.X + 1)
+            {
+                sb.Append(Inv($"<path d=\"M{P(now.X, now.Y)}L{P(target.X, target.Y)}\" stroke=\"{accent}\" stroke-opacity=\"{(runsOut ? "1" : "0.75")}\" stroke-width=\"1.5\" stroke-dasharray=\"3 3.5\"/>"));
+                if (runsOut)
+                {
+                    // Where the limit runs dry
+                    sb.Append(Inv($"<path d=\"M{F(target.X)} {F(target.Y - 5)}V{F(target.Y)}\" stroke=\"{Warn}\" stroke-width=\"2\"/>"));
+                }
+            }
+            sb.Append(Inv($"<circle cx=\"{F(now.X)}\" cy=\"{F(now.Y)}\" r=\"3.5\" fill=\"{accent}\"/>"));
+        }
+
+        sb.Append("</svg>");
+        return DataUri(sb.ToString());
+    }
+
+    // Drops points that fall on the same pixel column as the one before
+    private static IEnumerable<(double X, double Y)> Thin(IEnumerable<(double X, double Y)> points)
+    {
+        double? lastX = null;
+        foreach (var point in points)
+        {
+            if (lastX == null || point.X - lastX >= 0.75)
+            {
+                lastX = point.X;
+                yield return point;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One column per value (e.g. per day of the month). Columns up to <paramref name="current"/> are
+    /// drawn by their value, the current one stronger; later ones are only a stub on the baseline.
+    /// </summary>
+    public static string Columns(int width, int height, IReadOnlyList<double> values, int current)
+    {
+        const double gap = 3;
+        var count = Math.Max(1, values.Count);
+        var columnWidth = (width - gap * (count - 1)) / count;
+        var max = values.Count > 0 ? values.Max() : 0;
+        var radius = F(Math.Min(2, columnWidth / 2));
+
+        var sb = new StringBuilder();
+        sb.Append(Inv($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" preserveAspectRatio=\"none\">"));
+        for (var i = 0; i < values.Count; i++)
+        {
+            var x = F(i * (columnWidth + gap));
+            var hasValue = i <= current && values[i] > 0 && max > 0;
+            if (hasValue)
+            {
+                // Never lower than 3 px, so a cheap day still shows
+                var columnHeight = Math.Max(3, values[i] / max * height);
+                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - columnHeight)}\" width=\"{F(columnWidth)}\" height=\"{F(columnHeight)}\" rx=\"{radius}\" fill=\"{Fill}\" fill-opacity=\"{(i == current ? "1" : "0.55")}\"/>"));
+            }
+            else
+            {
+                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - 2)}\" width=\"{F(columnWidth)}\" height=\"2\" rx=\"1\" fill=\"{Track}\" fill-opacity=\"{TrackOpacity}\"/>"));
+            }
         }
         sb.Append("</svg>");
         return DataUri(sb.ToString());

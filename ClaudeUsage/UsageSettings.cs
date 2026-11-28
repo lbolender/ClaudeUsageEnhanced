@@ -9,21 +9,26 @@ namespace ClaudeUsage;
 /// </summary>
 internal sealed class UsageSettings : JsonSettingsManager
 {
+    public const string LayoutPace = "pace";
     public const string LayoutRows = "rows";
     public const string LayoutTiles = "tiles";
     public const string LayoutRings = "rings";
     public const string LayoutFocus = "focus";
 
-    private static readonly string[] Layouts = [LayoutRows, LayoutTiles, LayoutRings, LayoutFocus];
+    private static readonly string[] Layouts = [LayoutPace, LayoutRows, LayoutTiles, LayoutRings, LayoutFocus];
 
     private readonly ChoiceSetSetting _layout = new("flyoutLayout", "Flyout layout", "Layout of the usage flyout",
     [
+        new("Pace", LayoutPace),
         new("Rows", LayoutRows),
         new("Tiles", LayoutTiles),
         new("Rings", LayoutRings),
         new("Focus", LayoutFocus),
     ])
-    { Value = LayoutRows };
+    { Value = LayoutPace };
+
+    private readonly ToggleSetting _dockCost = new("dockCost", "Cost in dock",
+        "Show what today's usage would have cost at API prices as a dock item", true);
 
     private readonly ChoiceSetSetting _dockIcons = new("dockIcons", "Dock icons", "Icons shown next to the dock values",
     [
@@ -36,9 +41,11 @@ internal sealed class UsageSettings : JsonSettingsManager
     public event Action? Changed;
 
     // Unknown or missing values fall back to the default layout
-    public string Layout => Layouts.Contains(_layout.Value) ? _layout.Value! : LayoutRows;
+    public string Layout => Layouts.Contains(_layout.Value) ? _layout.Value! : LayoutPace;
 
     public bool ClassicDockIcons => _dockIcons.Value == "classic";
+
+    public bool DockCost => _dockCost.Value;
 
     public UsageSettings()
     {
@@ -46,6 +53,7 @@ internal sealed class UsageSettings : JsonSettingsManager
 
         Settings.Add(_layout);
         Settings.Add(_dockIcons);
+        Settings.Add(_dockCost);
 
         try
         {

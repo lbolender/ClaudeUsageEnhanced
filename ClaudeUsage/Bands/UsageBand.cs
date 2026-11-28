@@ -1,6 +1,8 @@
 using System.Globalization;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
+using ClaudeUsage.Cost;
+using ClaudeUsage.History;
 using ClaudeUsage.Pages;
 
 namespace ClaudeUsage.Bands;
@@ -9,26 +11,40 @@ internal sealed class UsageBand
 {
     private readonly UsageClient _client;
     private readonly UsageSettings _settings;
+    private readonly UsageHistory _history;
+    private readonly CostService _cost;
     private readonly WrappedDockItem _dockItem;
     private readonly ListItem _sessionItem;
     private readonly ListItem _weeklyItem;
     private readonly ListItem _modelItem;
+    private readonly ListItem _costItem;
     // Starts visible: if the host ignores a later Items change, a plan without a model limit
     // merely keeps a "—" item instead of a plan with one never getting it
     private bool _modelVisible = true;
+    private bool _costVisible;
 
     public WrappedDockItem DockItem => _dockItem;
     public int RefreshSeconds => 30;
 
-    public UsageBand(UsageClient client, UsagePage page, UsageSettings settings)
+    public UsageBand(UsageClient client, UsagePage page, CostPage costPage, UsageSettings settings, UsageHistory history, CostService cost)
     {
         _client = client;
         _settings = settings;
+        _history = history;
+        _cost = cost;
         _sessionItem = new ListItem(page);
         _weeklyItem = new ListItem(page);
         _modelItem = new ListItem(page) { Title = "—" };
-        _dockItem = new WrappedDockItem([_sessionItem, _weeklyItem, _modelItem], "claudeusage.dock.usage", "Claude Usage");
+        _costItem = new ListItem(costPage)
+        {
+            Title = "…",
+            Subtitle = "today · API value",
+            Icon = IconHelpers.FromRelativePaths("Assets\\icons\\cost-light.svg", "Assets\\icons\\cost-dark.svg"),
+        };
+        _costVisible = settings.DockCost;
+        _dockItem = new WrappedDockItem(Items(), "claudeusage.dock.usage", "Claude Usage");
         _client.Updated += Render;
+        _cost.Updated += RenderCost;
         // A different icon set applies immediately; the icon keys include the set, so a re-render swaps them
         _settings.Changed += () => _ = RefreshAsync();
         _ = RefreshAsync();
@@ -36,6 +52,9 @@ internal sealed class UsageBand
 
     public async Task RefreshAsync()
     {
+        // Also the heartbeat of the cost scan; it limits itself to one scan every few minutes
+        _cost.RequestScan();
+        RenderCost();
         try
         {
             Render(await _client.GetAsync());
@@ -78,21 +97,43 @@ internal sealed class UsageBand
             return;
         }
 
-        SetText(_sessionItem, $"{sessionLeft}%", $"5h · resets {FormatReset(snapshot.SessionResetsAt, "HH:mm")}");
-        SetText(_weeklyItem, $"{weeklyLeft}%", $"week · resets {FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")}");
+        // A limit projected to run dry before its reset warns like one that is nearly used up
+        var now = DateTime.UtcNow;
+        var sessionRunsOut = RunsOut(UsageHistory.SessionKey, now);
+        var weeklyRunsOut = RunsOut(UsageHistory.WeekKey, now);
+        var modelRunsOut = model != null ? RunsOut(UsageHistory.ModelKey(model.ModelDisplayName!), now) : null;
+
+        SetText(_sessionItem, $"{sessionLeft}%", "5h · " + (sessionRunsOut ?? $"resets {FormatReset(snapshot.SessionResetsAt, "HH:mm")}"));
+        SetText(_weeklyItem, $"{weeklyLeft}%", "week · " + (weeklyRunsOut ?? $"resets {FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")}"));
 
         // Only a fresh snapshot decides whether the plan has a model limit; failures keep the last state
-        SetModelVisible(model != null);
+        SetVisible(model != null, _settings.DockCost);
         if (model != null)
         {
             SetText(_modelItem, $"{model.PercentLeft}%",
-                $"{model.ModelDisplayName} week · resets {FormatReset(model.ResetsAt, "ddd HH:mm")}");
+                $"{model.ModelDisplayName} week · " + (modelRunsOut ?? $"resets {FormatReset(model.ResetsAt, "ddd HH:mm")}"));
         }
 
         ApplyIcons(
-            sessionLow: UsageCard.IsLow(sessionLeft),
-            weeklyLow: UsageCard.IsLow(weeklyLeft),
-            modelLow: model != null && UsageCard.IsLow(model.PercentLeft));
+            sessionLow: UsageCard.IsLow(sessionLeft) || sessionRunsOut != null,
+            weeklyLow: UsageCard.IsLow(weeklyLeft) || weeklyRunsOut != null,
+            modelLow: model != null && (UsageCard.IsLow(model.PercentLeft) || modelRunsOut != null));
+    }
+
+    // "runs out 15:50" when the limit is projected to run dry before its reset, otherwise null
+    private string? RunsOut(string key, DateTime now)
+    {
+        var pace = _history.GetView(key, now)?.Pace;
+        return pace?.Verdict == PaceVerdict.RunsOut ? "runs out " + UsageCard.FormatRunsOut(pace.RunsOutAt) : null;
+    }
+
+    private void RenderCost()
+    {
+        SetVisible(_modelVisible, _settings.DockCost);
+        var summary = _cost.Summary;
+        SetText(_costItem,
+            summary != null ? CostFormat.Money(summary.Today, summary.HasUnpriced) : "…",
+            summary != null ? "today · API value" : "calculating API value");
     }
 
     private static string FormatReset(DateTime? resetsAtUtc, string format) =>
@@ -126,16 +167,35 @@ internal sealed class UsageBand
     private string? _sessionIconKey;
     private string? _weeklyIconKey;
     private string? _modelIconKey;
+    private readonly Lock _itemsLock = new();
 
-    // Reassign the band's items only when the model limit appears or disappears, never per tick
-    private void SetModelVisible(bool visible)
+    private IListItem[] Items()
     {
-        if (visible == _modelVisible)
+        var items = new List<IListItem> { _sessionItem, _weeklyItem };
+        if (_modelVisible)
         {
-            return;
+            items.Add(_modelItem);
         }
-        _modelVisible = visible;
-        _dockItem.Items = visible ? [_sessionItem, _weeklyItem, _modelItem] : [_sessionItem, _weeklyItem];
+        if (_costVisible)
+        {
+            items.Add(_costItem);
+        }
+        return items.ToArray();
+    }
+
+    // Reassign the band's items only when an optional item appears or disappears, never per tick
+    private void SetVisible(bool model, bool cost)
+    {
+        lock (_itemsLock)
+        {
+            if (model == _modelVisible && cost == _costVisible)
+            {
+                return;
+            }
+            _modelVisible = model;
+            _costVisible = cost;
+            _dockItem.Items = Items();
+        }
     }
 
     private void ApplyIcons(bool sessionLow, bool weeklyLow, bool modelLow)
