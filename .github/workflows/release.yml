@@ -6,6 +6,10 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Creating the release needs write access; the repository default for the workflow token is read-only
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
