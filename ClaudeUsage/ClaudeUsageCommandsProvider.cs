@@ -8,6 +8,7 @@ namespace ClaudeUsage;
 public sealed partial class ClaudeUsageCommandsProvider : CommandProvider
 {
     private readonly UsageClient _client = new();
+    private readonly UsageSettings _settings = new();
     private readonly UsagePage _usagePage;
     private readonly UsageBand _usageBand;
     private readonly Timer _refreshTimer;
@@ -17,9 +18,11 @@ public sealed partial class ClaudeUsageCommandsProvider : CommandProvider
         Id = "ClaudeUsage";
         DisplayName = "ClaudeUsage";
         Icon = IconHelpers.FromRelativePath("Assets\\icons\\claude-filled.svg");
+        // Flyout layout and dock icon set, shown under the extension in CmdPal settings
+        Settings = _settings.Settings;
 
-        _usagePage = new UsagePage(_client);
-        _usageBand = new UsageBand(_client, _usagePage);
+        _usagePage = new UsagePage(_client, _settings);
+        _usageBand = new UsageBand(_client, _usagePage, _settings);
 
         // Redraw band every 30 seconds; UsageClient serves from cache and hits the API at most every 3 minutes.
         // The band items push their own property changes to CmdPal. RaiseItemsChanged here would make the

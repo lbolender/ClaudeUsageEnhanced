@@ -1,0 +1,347 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace ClaudeUsage.Pages;
+
+/// <summary>
+/// Builds the Adaptive Card of the usage flyout in one of four layouts (docs/design/handoff):
+/// rows (B, default), tiles (A), rings (C) and focus (D). Text always comes from host text styles;
+/// bars, rings and symbols are SVG images from <see cref="UsageGraphics"/>.
+/// </summary>
+internal static class UsageCard
+{
+    /// <summary>A limit counts as running low below this many percent left.</summary>
+    public const int LowThreshold = 20;
+
+    public static bool IsLow(int percentLeft) => percentLeft < LowThreshold;
+
+    private sealed record Limit(string Label, int PercentLeft, string Resets)
+    {
+        public bool Low => IsLow(PercentLeft);
+    }
+
+    public static string Build(UsageResult result, string layout)
+    {
+        var body = new JsonArray();
+        var snapshot = result.Snapshot;
+        if (snapshot == null)
+        {
+            // Rows draws the message on the base surface under a separator, the other layouts in a tile
+            body.Add(layout == UsageSettings.LayoutRows
+                ? Container(ErrorBlock(result), separator: true, spacing: "medium")
+                : Tile([ErrorBlock(result)]));
+        }
+        else
+        {
+            body.Add(Header(result, snapshot));
+            var limits = Limits(snapshot);
+            var blocks = layout switch
+            {
+                UsageSettings.LayoutTiles => Tiles(limits),
+                UsageSettings.LayoutRings => Rings(limits),
+                UsageSettings.LayoutFocus => Focus(limits),
+                _ => Rows(limits),
+            };
+            foreach (var block in blocks)
+            {
+                body.Add(block);
+            }
+        }
+
+        return new JsonObject
+        {
+            ["type"] = "AdaptiveCard",
+            ["$schema"] = "http://adaptivecards.io/schemas/adaptive-card.json",
+            ["version"] = "1.5",
+            ["body"] = body,
+        }.ToJsonString();
+    }
+
+    private static List<Limit> Limits(UsageSnapshot snapshot)
+    {
+        var limits = new List<Limit>
+        {
+            new("Session (5h)", Percent(snapshot.SessionLeftPercent), "Resets " + FormatReset(snapshot.SessionResetsAt, "HH:mm")),
+            new("Week (all models)", Percent(snapshot.WeeklyLeftPercent), "Resets " + FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")),
+        };
+        // The designs cover up to four limits: the two general ones and up to two per-model ones
+        limits.AddRange(snapshot.ModelLimits.Take(2).Select(l => new Limit(
+            $"Week — {l.ModelDisplayName}", Math.Clamp(l.PercentLeft, 0, 100), "Resets " + FormatReset(l.ResetsAt, "ddd HH:mm"))));
+        return limits;
+    }
+
+    private static int Percent(double value) => Math.Clamp((int)Math.Round(value), 0, 100);
+
+    private static string FormatReset(DateTime? resetsAtUtc, string format) =>
+        resetsAtUtc?.ToLocalTime().ToString(format, CultureInfo.InvariantCulture) ?? "—";
+
+    // First line: plan on the left, "Last updated" (or the stale reason in warning color) on the right
+    private static JsonObject Header(UsageResult result, UsageSnapshot snapshot)
+    {
+        var status = result.IsStale
+            ? Text($"Showing data from {snapshot.FetchedAt.ToLocalTime():HH:mm} — {DescribeFailure(result)}",
+                "small", color: "warning", align: "right", wrap: true)
+            : Text($"Last updated {snapshot.FetchedAt.ToLocalTime():HH:mm}", "small", subtle: true, align: "right");
+        return ColumnSet(null,
+            Col("auto", Text(snapshot.Plan ?? "", "small", subtle: true)),
+            Col("stretch", status));
+    }
+
+    // ── B · rows: one line per limit on the base surface, separator above each ──
+
+    private static IEnumerable<JsonNode> Rows(List<Limit> limits) =>
+        limits.Select(limit => (JsonNode)Container(
+            ColumnSet(null,
+                Col("190px",
+                    Label(limit, bold: true),
+                    Text(limit.Resets, "small", subtle: true, spacing: "small")),
+                VCenter(Col("stretch", Image(UsageGraphics.Bar(384, 8, limit.PercentLeft, limit.Low), 384, 8)), "large"),
+                VCenter(Col("96px", Value(limit.PercentLeft, "extraLarge", align: "right")), "large")),
+            separator: true, spacing: "medium"));
+
+    // ── A · tiles: one equally wide tile per limit ──
+
+    private static IEnumerable<JsonNode> Tiles(List<Limit> limits)
+    {
+        // Content width 730 px, 8 px between tiles, 16 px tile padding on each side
+        var barWidth = (730 - 8 * (limits.Count - 1)) / limits.Count - 32;
+        var columns = limits.Select(limit => Col("stretch", Tile(
+        [
+            Label(limit, subtle: true),
+            Value(limit.PercentLeft, "extraLarge", spacing: "medium"),
+            Image(UsageGraphics.Bar(barWidth, 6, limit.PercentLeft, limit.Low), barWidth, 6, spacing: "medium"),
+            Text(limit.Resets, "small", subtle: true, spacing: "medium"),
+        ])));
+        return [ColumnSet("medium", columns.ToArray())];
+    }
+
+    // ── C · rings: tiles in a grid (2 → 2 columns, 3 → 3 columns, 4 → 2 × 2), ring on the left ──
+
+    private static IEnumerable<JsonNode> Rings(List<Limit> limits)
+    {
+        var perRow = limits.Count == 4 ? 2 : limits.Count;
+        return limits.Chunk(perRow).Select((row, index) => (JsonNode)ColumnSet(index == 0 ? "medium" : "default",
+            row.Select(limit => Col("stretch", Tile(
+            [
+                ColumnSet(null,
+                    Col("auto", Image(UsageGraphics.Ring(72, 8, limit.PercentLeft, limit.Low), 72, 72)),
+                    VCenter(Col("stretch",
+                        Value(limit.PercentLeft, "extraLarge"),
+                        Label(limit, spacing: "small"),
+                        Text(limit.Resets, "small", subtle: true, spacing: "small")), "medium")),
+            ]))).ToArray()));
+    }
+
+    // ── D · focus: the tightest limit large on the left, the others compact beside it ──
+
+    private static IEnumerable<JsonNode> Focus(List<Limit> limits)
+    {
+        var main = limits.MinBy(l => l.PercentLeft)!;
+        var mainTile = Tile(
+        [
+            ColumnSet(null,
+                Col("auto", Image(UsageGraphics.Ring(112, 12, main.PercentLeft, main.Low), 112, 112)),
+                VCenter(Col("stretch",
+                    Value(main.PercentLeft, "extraLarge"),
+                    Label(main, bold: true, spacing: "small"),
+                    Text(main.Resets, "small", subtle: true, spacing: "small")), "large")),
+        ]);
+
+        // The others keep their original order
+        var compact = limits.Where(l => !ReferenceEquals(l, main)).Select((limit, index) =>
+        {
+            var tile = Tile(
+            [
+                ColumnSet(null,
+                    VCenter(Col("150px",
+                        Label(limit),
+                        Text(limit.Resets, "small", subtle: true, spacing: "small"))),
+                    VCenter(Col("stretch", Image(UsageGraphics.Bar(132, 6, limit.PercentLeft, limit.Low), 132, 6)), "large"),
+                    VCenter(Col("76px", Value(limit.PercentLeft, "medium", align: "right")), "large")),
+            ]);
+            if (index > 0)
+            {
+                tile["spacing"] = "default";
+            }
+            return (JsonNode)tile;
+        });
+
+        return [ColumnSet("medium", Col("300px", mainTile), Col("stretch", compact.ToArray()))];
+    }
+
+    // ── Error without data: symbol, title and hint ──
+
+    private static JsonObject ErrorBlock(UsageResult result)
+    {
+        var (title, hint) = DescribeError(result);
+        var texts = new List<JsonNode> { Text(title, "medium", bold: true, wrap: true) };
+        if (hint.Length > 0)
+        {
+            texts.Add(Text(hint, "default", subtle: true, wrap: true, spacing: "small"));
+        }
+        return ColumnSet(null,
+            Col("auto", Image(UsageGraphics.ErrorIcon, 32, 32)),
+            SetSpacing(Col("stretch", texts.ToArray()), "large"));
+    }
+
+    internal static (string Title, string Hint) DescribeError(UsageResult result)
+    {
+        var retry = result.RetryAt != null ? $"Next attempt at {result.RetryAt.Value.ToLocalTime():HH:mm}." : "";
+        return result.Reason switch
+        {
+            UsageFailureReason.NoCredentials => ("No credentials found", "Sign in to Claude Code to start tracking usage."),
+            UsageFailureReason.TokenExpired => ("Login token expired", "Open Claude Code (CLI or VS Code extension) once to refresh it — the value will update automatically."),
+            UsageFailureReason.HttpError when result.HttpStatusCode == 429 => ("Rate limited by the API", retry),
+            UsageFailureReason.HttpError => ($"API error {result.HttpStatusCode}", retry),
+            UsageFailureReason.NetworkError => ("Network error", ("Please check your connection. " + retry).Trim()),
+            UsageFailureReason.ParseError => ("Failed to parse usage data", retry),
+            _ => ("Failed to fetch usage data", ""),
+        };
+    }
+
+    /// <summary>One-line failure text, used for the stale hint and as a plain fallback.</summary>
+    internal static string DescribeFailure(UsageResult result)
+    {
+        var (title, hint) = DescribeError(result);
+        return hint.Length > 0 ? $"{title}. {hint}" : $"{title}.";
+    }
+
+    // ── Adaptive Card element helpers ──
+
+    // Label of a limit; a running-low limit gets the warning triangle right after it
+    private static JsonObject Label(Limit limit, bool bold = false, bool subtle = false, string? spacing = null)
+    {
+        var label = Text(limit.Label, "default", bold: bold, subtle: subtle, spacing: spacing);
+        if (!limit.Low)
+        {
+            return label;
+        }
+
+        label.Remove("spacing");
+        var set = ColumnSet(spacing,
+            Col("auto", label),
+            VCenter(Col("auto", Image(UsageGraphics.WarningIcon, 14, 14)), "small"));
+        return set;
+    }
+
+    private static JsonObject Tile(IEnumerable<JsonNode> items) => new()
+    {
+        ["type"] = "Container",
+        ["style"] = "emphasis",
+        ["items"] = new JsonArray(items.ToArray()),
+    };
+
+    private static JsonObject Container(JsonNode item, bool separator, string spacing) => new()
+    {
+        ["type"] = "Container",
+        ["separator"] = separator,
+        ["spacing"] = spacing,
+        ["items"] = new JsonArray(item),
+    };
+
+    private static JsonObject Col(string width, params JsonNode[] items) => new()
+    {
+        ["type"] = "Column",
+        ["width"] = width,
+        ["items"] = new JsonArray(items),
+    };
+
+    private static JsonObject VCenter(JsonObject column, string? spacing = null)
+    {
+        column["verticalContentAlignment"] = "center";
+        return spacing != null ? SetSpacing(column, spacing) : column;
+    }
+
+    private static JsonObject SetSpacing(JsonObject element, string spacing)
+    {
+        element["spacing"] = spacing;
+        return element;
+    }
+
+    private static JsonObject ColumnSet(string? spacing, params JsonObject[] columns)
+    {
+        var set = new JsonObject
+        {
+            ["type"] = "ColumnSet",
+            ["columns"] = new JsonArray(columns),
+        };
+        if (spacing != null)
+        {
+            set["spacing"] = spacing;
+        }
+        return set;
+    }
+
+    private static JsonObject Text(string text, string size, bool bold = false, bool subtle = false,
+        string? color = null, string? align = null, bool wrap = false, string? spacing = null)
+    {
+        var block = new JsonObject
+        {
+            ["type"] = "TextBlock",
+            ["text"] = text,
+            ["wrap"] = wrap,
+        };
+        if (size != "default")
+        {
+            block["size"] = size;
+        }
+        if (bold)
+        {
+            block["weight"] = "bolder";
+        }
+        if (subtle)
+        {
+            block["isSubtle"] = true;
+        }
+        if (color != null)
+        {
+            block["color"] = color;
+        }
+        if (align != null)
+        {
+            block["horizontalAlignment"] = align;
+        }
+        if (spacing != null)
+        {
+            block["spacing"] = spacing;
+        }
+        return block;
+    }
+
+    private static JsonObject Image(string url, int width, int height, string? spacing = null)
+    {
+        var image = new JsonObject
+        {
+            ["type"] = "Image",
+            ["url"] = url,
+            ["width"] = $"{width}px",
+            ["height"] = $"{height}px",
+        };
+        if (spacing != null)
+        {
+            image["spacing"] = spacing;
+        }
+        return image;
+    }
+
+    /// <summary>Percent and "left" as two text runs on one baseline.</summary>
+    private static JsonObject Value(int percentLeft, string size, string? align = null, string? spacing = null)
+    {
+        var block = new JsonObject
+        {
+            ["type"] = "RichTextBlock",
+            ["inlines"] = new JsonArray(
+                new JsonObject { ["type"] = "TextRun", ["text"] = $"{percentLeft}%", ["size"] = size, ["weight"] = "bolder" },
+                new JsonObject { ["type"] = "TextRun", ["text"] = " left", ["size"] = "small", ["isSubtle"] = true }),
+        };
+        if (align != null)
+        {
+            block["horizontalAlignment"] = align;
+        }
+        if (spacing != null)
+        {
+            block["spacing"] = spacing;
+        }
+        return block;
+    }
+}

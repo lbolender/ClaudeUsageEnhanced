@@ -15,13 +15,26 @@ public record UsageSnapshot(
     DateTime? WeeklyResetsAt,
     List<LimitInfo> Limits,
     string? Plan,
-    DateTime FetchedAt);
+    DateTime FetchedAt)
+{
+    /// <summary>Weekly limits scoped to a single model; only present on some plans.</summary>
+    public IEnumerable<LimitInfo> ModelLimits =>
+        Limits.Where(l => l.Kind == "weekly_scoped" && !string.IsNullOrEmpty(l.ModelDisplayName));
+
+    /// <summary>The model limit shown in the dock: Fable if present, otherwise the first one.</summary>
+    public LimitInfo? DockModelLimit =>
+        ModelLimits.FirstOrDefault(l => l.ModelDisplayName == "Fable") ?? ModelLimits.FirstOrDefault();
+}
 
 public record LimitInfo(
     string Kind,
     double PercentUsed,
     DateTime? ResetsAt,
-    string? ModelDisplayName = null);
+    string? ModelDisplayName = null)
+{
+    public int PercentUsedRounded => (int)Math.Round(PercentUsed);
+    public int PercentLeft => 100 - PercentUsedRounded;
+}
 
 /// <summary>
 /// Failure reason for usage fetch

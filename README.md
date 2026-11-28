@@ -12,9 +12,10 @@ A PowerToys Command Palette extension that pins your Claude Code subscription li
 
 ## Features
 
-- **⚡ Dock band**: live indicator of your 5-hour session and weekly limit (% left, side by side); hover either value for its reset time
-- **📊 Stats page**: your plan, session, weekly, and per-model limits as progress bars, with reset times and a one-click refresh
-- **🎨 Smart color alerts**: icons follow your light/dark theme and switch to the brand color when less than 20% of a limit remains
+- **⚡ Dock band**: live indicator of your 5-hour session and weekly limit (% left, side by side), plus the weekly Fable limit on plans that have one; hover any value for its reset time
+- **📊 Stats flyout**: your plan, session, weekly, and per-model limits with progress bars or rings, reset times and a one-click refresh, styled after the Windows 11 widgets
+- **🎛️ Four layouts**: choose Rows (default), Tiles, Rings or Focus under *Settings → Extensions → ClaudeUsage*; the dock icons can be switched between New and Classic there too
+- **🎨 Smart color alerts**: icons follow your light/dark theme, and a limit with less than 20% left turns the brand color in the dock and gets a warning mark in the flyout
 - **🔒 Zero telemetry**: talks only to Anthropic's official usage endpoint with the token Claude Code already stores locally; nothing else leaves your machine
 
 ## Requirements
