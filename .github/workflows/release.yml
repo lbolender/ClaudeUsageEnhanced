@@ -1,8 +1,8 @@
 name: Release
 
 # A push to main that carries a manifest version without a release builds and publishes that
-# release; the tag is created with it. Pushed tags are not used as a trigger: on this repository
-# GitHub never started a workflow for them.
+# release; the tag is created with it, so no tag has to be pushed beforehand.
+# In a fork, push-triggered workflows only run after they were enabled once in the Actions tab.
 on:
   push:
     branches:
