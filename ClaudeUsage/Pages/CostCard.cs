@@ -15,7 +15,8 @@ internal static class CostCard
     private const int MaxModelRows = 4;
     private const int ChartWidth = 730;
 
-    public static string Build(CostSummary? summary)
+    /// <param name="color">Series color of the columns and bars (see <see cref="SystemAccent"/>).</param>
+    public static string Build(CostSummary? summary, string color = UsageGraphics.Fill)
     {
         var body = new JsonArray();
 
@@ -26,8 +27,8 @@ internal static class CostCard
         else
         {
             body.Add(Totals(summary));
-            body.Add(Days(summary));
-            foreach (var row in Models(summary))
+            body.Add(Days(summary, color));
+            foreach (var row in Models(summary, color))
             {
                 body.Add(row);
             }
@@ -61,7 +62,7 @@ internal static class CostCard
     ];
 
     // One column per day of the month, labeled at both ends
-    private static JsonObject Days(CostSummary summary)
+    private static JsonObject Days(CostSummary summary, string color)
     {
         var first = new DateOnly(summary.Day.Year, summary.Day.Month, 1);
         var last = new DateOnly(summary.Day.Year, summary.Day.Month, summary.Days.Count);
@@ -70,14 +71,14 @@ internal static class CostCard
             ["type"] = "Container",
             ["spacing"] = "medium",
             ["items"] = new JsonArray(
-                Image(UsageGraphics.Columns(ChartWidth, 40, summary.Days, summary.Day.Day - 1), ChartWidth, 40),
+                Image(UsageGraphics.Columns(ChartWidth, 40, summary.Days, summary.Day.Day - 1, color), ChartWidth, 40),
                 SetSpacing(ColumnSet(null,
                     Col("stretch", Text(first.ToString("MMM d", CultureInfo.InvariantCulture), "small", subtle: true)),
                     Col("stretch", Text(last.ToString("MMM d", CultureInfo.InvariantCulture), "small", subtle: true, align: "right"))), "small")),
         };
     }
 
-    private static IEnumerable<JsonNode> Models(CostSummary summary)
+    private static IEnumerable<JsonNode> Models(CostSummary summary, string color)
     {
         var rows = summary.Models.Select(m => (Name: PriceTable.DisplayName(m.Model) + (m.Priced ? "" : " (no price)"), m.Month, m.Today)).ToList();
         if (rows.Count > MaxModelRows)
@@ -92,7 +93,7 @@ internal static class CostCard
             var share = largest > 0 ? (int)Math.Round(row.Month / largest * 100) : 0;
             var line = ColumnSet(index == 0 ? "medium" : "small",
                 Col("150px", Text(row.Name, "default")),
-                VCenter(Col("stretch", Image(UsageGraphics.Bar(340, 6, share, low: false), 340, 6)), "large"),
+                VCenter(Col("stretch", Image(UsageGraphics.Bar(340, 6, share, low: false, color), 340, 6)), "large"),
                 Col("110px", Text(CostFormat.Money(row.Month), "default", bold: true, align: "right")),
                 Col("90px", Text(row.Today > 0 ? CostFormat.Money(row.Today) + " today" : "", "small", subtle: true, align: "right")));
             if (index == 0)

@@ -25,9 +25,6 @@ public sealed class UsageHistory
 
     public static string ModelKey(string displayName) => "model:" + displayName;
 
-    /// <summary>Two samples further apart than this have a gap between them (PC off, token expired).</summary>
-    public static readonly TimeSpan GapThreshold = TimeSpan.FromMinutes(20);
-
     // A reset time moving by less than this is jitter, not a new window
     private static readonly TimeSpan ResetTolerance = TimeSpan.FromMinutes(5);
     // An unchanged value is only written again after this long

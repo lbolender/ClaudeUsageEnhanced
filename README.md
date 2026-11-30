@@ -57,7 +57,7 @@ No token is logged or displayed. The endpoint is internal/undocumented (the same
 
 ### Pace charts
 
-Every successful request is also stored as a reading per limit, so the flyout can draw how the current window developed. The readings are kept in `history.jsonl` next to the extension's settings and survive a restart; the previous window is kept as a faint comparison line. Stretches without readings (PC off, expired login) are drawn dotted.
+Every successful request is also stored as a reading per limit, so the flyout can draw how the current window developed. The readings are kept in `history.jsonl` next to the extension's settings and survive a restart; the previous window is kept as a faint comparison line. Stretches without readings (PC off, expired login) are bridged by a straight line. Charts, bars and rings use the Windows accent color in the shade for the current light or dark theme.
 
 The projection extends your recent rate to the reset: the last 45 minutes for the 5-hour session, the last 24 hours for the weekly limits. The verdict is one of:
 

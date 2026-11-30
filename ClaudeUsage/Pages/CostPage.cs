@@ -43,7 +43,7 @@ internal sealed class CostPage : ContentPage
         var summary = _cost.Summary;
         try
         {
-            return [new FormContent { TemplateJson = CostCard.Build(summary), DataJson = "{}" }];
+            return [new FormContent { TemplateJson = CostCard.Build(summary, SystemAccent.Current()), DataJson = "{}" }];
         }
         catch (Exception ex)
         {

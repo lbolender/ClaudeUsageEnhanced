@@ -29,7 +29,9 @@ internal static class UsageCard
 
     /// <param name="history">Recorded usage for the pace layout; without it that layout shows plain bars.</param>
     /// <param name="costLine">Cost text for the header, or null to leave it out.</param>
-    public static string Build(UsageResult result, string layout, UsageHistory? history = null, string? costLine = null)
+    /// <param name="color">Series color of bars, rings and charts (see <see cref="SystemAccent"/>).</param>
+    public static string Build(UsageResult result, string layout, UsageHistory? history = null, string? costLine = null,
+        string color = UsageGraphics.Fill)
     {
         var body = new JsonArray();
         var snapshot = result.Snapshot;
@@ -51,11 +53,11 @@ internal static class UsageCard
             }
             var blocks = layout switch
             {
-                UsageSettings.LayoutPace => Pace(limits),
-                UsageSettings.LayoutTiles => Tiles(limits),
-                UsageSettings.LayoutRings => Rings(limits),
-                UsageSettings.LayoutFocus => Focus(limits),
-                _ => Rows(limits),
+                UsageSettings.LayoutPace => Pace(limits, color),
+                UsageSettings.LayoutTiles => Tiles(limits, color),
+                UsageSettings.LayoutRings => Rings(limits, color),
+                UsageSettings.LayoutFocus => Focus(limits, color),
+                _ => Rows(limits, color),
             };
             foreach (var block in blocks)
             {
@@ -110,7 +112,7 @@ internal static class UsageCard
 
     // ── Pace: one line per limit with the burn-down chart of its window and a verdict ──
 
-    private static IEnumerable<JsonNode> Pace(List<Limit> limits)
+    private static IEnumerable<JsonNode> Pace(List<Limit> limits, string color)
     {
         // Four limits only fit the flyout height with a lower chart and a smaller value
         var compact = limits.Count > 3;
@@ -119,9 +121,9 @@ internal static class UsageCard
         return limits.Select(limit =>
         {
             var chart = limit.Pace != null
-                ? Image(UsageGraphics.Pace(chartWidth, chartHeight, limit.Pace), chartWidth, chartHeight)
+                ? Image(UsageGraphics.Pace(chartWidth, chartHeight, limit.Pace, limit.Warn, color), chartWidth, chartHeight)
                 // Nothing recorded yet (or no reset time): the plain bar still shows the level
-                : Image(UsageGraphics.Bar(chartWidth, 8, limit.PercentLeft, limit.Low), chartWidth, 8);
+                : Image(UsageGraphics.Bar(chartWidth, 8, limit.PercentLeft, limit.Low, color), chartWidth, 8);
             var value = new List<JsonNode> { Value(limit.PercentLeft, compact ? "large" : "extraLarge", align: "right") };
             var verdict = limit.Pace != null ? DescribePace(limit.Pace.Pace) : "";
             if (verdict.Length > 0)
@@ -162,19 +164,19 @@ internal static class UsageCard
 
     // ── B · rows: one line per limit on the base surface, separator above each ──
 
-    private static IEnumerable<JsonNode> Rows(List<Limit> limits) =>
+    private static IEnumerable<JsonNode> Rows(List<Limit> limits, string color) =>
         limits.Select(limit => (JsonNode)Container(
             ColumnSet(null,
                 Col("190px",
                     Label(limit, bold: true),
                     Text(limit.Resets, "small", subtle: true, spacing: "small")),
-                VCenter(Col("stretch", Image(UsageGraphics.Bar(384, 8, limit.PercentLeft, limit.Low), 384, 8)), "large"),
+                VCenter(Col("stretch", Image(UsageGraphics.Bar(384, 8, limit.PercentLeft, limit.Low, color), 384, 8)), "large"),
                 VCenter(Col("96px", Value(limit.PercentLeft, "extraLarge", align: "right")), "large")),
             separator: true, spacing: "medium"));
 
     // ── A · tiles: one equally wide tile per limit ──
 
-    private static IEnumerable<JsonNode> Tiles(List<Limit> limits)
+    private static IEnumerable<JsonNode> Tiles(List<Limit> limits, string color)
     {
         // Content width 730 px, 8 px between tiles, 16 px tile padding on each side
         var barWidth = (730 - 8 * (limits.Count - 1)) / limits.Count - 32;
@@ -182,7 +184,7 @@ internal static class UsageCard
         [
             Label(limit, subtle: true),
             Value(limit.PercentLeft, "extraLarge", spacing: "medium"),
-            Image(UsageGraphics.Bar(barWidth, 6, limit.PercentLeft, limit.Low), barWidth, 6, spacing: "medium"),
+            Image(UsageGraphics.Bar(barWidth, 6, limit.PercentLeft, limit.Low, color), barWidth, 6, spacing: "medium"),
             Text(limit.Resets, "small", subtle: true, spacing: "medium"),
         ])));
         return [ColumnSet("medium", columns.ToArray())];
@@ -190,14 +192,14 @@ internal static class UsageCard
 
     // ── C · rings: tiles in a grid (2 → 2 columns, 3 → 3 columns, 4 → 2 × 2), ring on the left ──
 
-    private static IEnumerable<JsonNode> Rings(List<Limit> limits)
+    private static IEnumerable<JsonNode> Rings(List<Limit> limits, string color)
     {
         var perRow = limits.Count == 4 ? 2 : limits.Count;
         return limits.Chunk(perRow).Select((row, index) => (JsonNode)ColumnSet(index == 0 ? "medium" : "default",
             row.Select(limit => Col("stretch", Tile(
             [
                 ColumnSet(null,
-                    Col("auto", Image(UsageGraphics.Ring(72, 8, limit.PercentLeft, limit.Low), 72, 72)),
+                    Col("auto", Image(UsageGraphics.Ring(72, 8, limit.PercentLeft, limit.Low, color), 72, 72)),
                     VCenter(Col("stretch",
                         Value(limit.PercentLeft, "extraLarge"),
                         Label(limit, spacing: "small"),
@@ -207,13 +209,13 @@ internal static class UsageCard
 
     // ── D · focus: the tightest limit large on the left, the others compact beside it ──
 
-    private static IEnumerable<JsonNode> Focus(List<Limit> limits)
+    private static IEnumerable<JsonNode> Focus(List<Limit> limits, string color)
     {
         var main = limits.MinBy(l => l.PercentLeft)!;
         var mainTile = Tile(
         [
             ColumnSet(null,
-                Col("auto", Image(UsageGraphics.Ring(112, 12, main.PercentLeft, main.Low), 112, 112)),
+                Col("auto", Image(UsageGraphics.Ring(112, 12, main.PercentLeft, main.Low, color), 112, 112)),
                 VCenter(Col("stretch",
                     Value(main.PercentLeft, "extraLarge"),
                     Label(main, bold: true, spacing: "small"),
@@ -229,7 +231,7 @@ internal static class UsageCard
                     VCenter(Col("150px",
                         Label(limit),
                         Text(limit.Resets, "small", subtle: true, spacing: "small"))),
-                    VCenter(Col("stretch", Image(UsageGraphics.Bar(132, 6, limit.PercentLeft, limit.Low), 132, 6)), "large"),
+                    VCenter(Col("stretch", Image(UsageGraphics.Bar(132, 6, limit.PercentLeft, limit.Low, color), 132, 6)), "large"),
                     VCenter(Col("76px", Value(limit.PercentLeft, "medium", align: "right")), "large")),
             ]);
             if (index > 0)

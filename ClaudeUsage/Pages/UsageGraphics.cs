@@ -6,18 +6,20 @@ namespace ClaudeUsage.Pages;
 
 /// <summary>
 /// Bars, rings and symbols of the flyout as SVG data URIs. Adaptive Cards can only color text
-/// from the host theme, so everything with its own color or shape is an image. The colors work
-/// on both the light and the dark theme, which is why no theme detection is needed.
+/// from the host theme, so everything with its own color or shape is an image. The series color
+/// is passed in (the Windows accent in the shade for the current theme, see <see cref="SystemAccent"/>);
+/// track, warning and symbol colors work on both the light and the dark theme as they are.
 /// </summary>
 internal static class UsageGraphics
 {
-    private const string Fill = "#8A8A8A";
+    /// <summary>Neutral series color, used when the accent color is not known.</summary>
+    internal const string Fill = "#8A8A8A";
     private const string Track = "#808080";
     private const string TrackOpacity = "0.28";
     private const string Warn = "#D97757";
 
     /// <summary>Horizontal progress bar; <paramref name="percentLeft"/> is the filled share.</summary>
-    public static string Bar(int width, int height, int percentLeft, bool low)
+    public static string Bar(int width, int height, int percentLeft, bool low, string color = Fill)
     {
         var percent = Math.Clamp(percentLeft, 0, 100);
         var radius = F(height / 2.0);
@@ -29,14 +31,14 @@ internal static class UsageGraphics
         {
             // Never narrower than the bar is high, so a small value still shows as a round dot
             var fillWidth = F(Math.Max(height, width * percent / 100.0));
-            sb.Append(Inv($"<rect width=\"{fillWidth}\" height=\"{height}\" rx=\"{radius}\" fill=\"{(low ? Warn : Fill)}\"/>"));
+            sb.Append(Inv($"<rect width=\"{fillWidth}\" height=\"{height}\" rx=\"{radius}\" fill=\"{(low ? Warn : color)}\"/>"));
         }
         sb.Append("</svg>");
         return DataUri(sb.ToString());
     }
 
     /// <summary>Progress ring starting at 12 o'clock, clockwise.</summary>
-    public static string Ring(int diameter, int stroke, int percentLeft, bool low)
+    public static string Ring(int diameter, int stroke, int percentLeft, bool low, string color = Fill)
     {
         var percent = Math.Clamp(percentLeft, 0, 100);
         var center = F(diameter / 2.0);
@@ -48,7 +50,7 @@ internal static class UsageGraphics
         if (percent > 0)
         {
             var dash = $"{F(circumference * percent / 100.0)} {F(circumference)}";
-            sb.Append(Inv($"<circle cx=\"{center}\" cy=\"{center}\" r=\"{F(radius)}\" stroke=\"{(low ? Warn : Fill)}\" stroke-linecap=\"round\" stroke-dasharray=\"{dash}\" transform=\"rotate(-90 {center} {center})\"/>"));
+            sb.Append(Inv($"<circle cx=\"{center}\" cy=\"{center}\" r=\"{F(radius)}\" stroke=\"{(low ? Warn : color)}\" stroke-linecap=\"round\" stroke-dasharray=\"{dash}\" transform=\"rotate(-90 {center} {center})\"/>"));
         }
         sb.Append("</svg>");
         return DataUri(sb.ToString());
@@ -56,119 +58,112 @@ internal static class UsageGraphics
 
     /// <summary>
     /// Burn-down chart of one limit's window: time runs left to right from the window start to the
-    /// reset, the share left runs from 100 % at the top to 0 % at the bottom. It shows the even pace
-    /// as a diagonal, the previous window faintly, the recorded course with its gaps dotted, and the
-    /// projection dashed. A projection that hits zero before the reset is drawn in the warning color.
+    /// reset, the share left runs from 100 % at the top to 0 % at the bottom. Everything sits on a
+    /// faint rounded track: the even pace as a hairline diagonal, the previous window as a faint line,
+    /// the recorded course as a line over a fading area, the projection dashed and the latest reading
+    /// as a dot with a soft halo.
+    /// <paramref name="color"/> is the series color; with <paramref name="warn"/> (little left) or a
+    /// projection that hits zero before the reset, the series is drawn in the warning color.
+    /// Only SVG that Direct2D renders: shapes, paths, linear gradients, clip paths, opacity, dashes.
     /// </summary>
-    public static string Pace(int width, int height, PaceView view)
+    public static string Pace(int width, int height, PaceView view, bool warn = false, string color = Fill)
     {
-        const double padX = 5, padY = 5;
-        var plotWidth = width - 2 * padX;
-        var plotHeight = height - 2 * padY;
+        // The course runs from 100 % to 0 % a little inside the track, so a full or an exhausted limit
+        // is not glued to its edge; padding and inset together keep the halo inside the image
+        const double padX = 6, padY = 4, inset = 2, radius = 4, halo = 6;
+        var left = padX;
+        var right = width - padX;
+        var top = padY;
+        var bottom = height - padY;
         var span = (view.ResetsAt - view.WindowStart).TotalSeconds;
 
-        double X(DateTime time) => padX + Math.Clamp((time - view.WindowStart).TotalSeconds / span, 0, 1) * plotWidth;
-        double Y(double used) => padY + Math.Clamp(used, 0, 100) / 100 * plotHeight;
+        double X(DateTime time) => left + Math.Clamp((time - view.WindowStart).TotalSeconds / span, 0, 1) * (right - left);
+        double Y(double used) => top + inset + Math.Clamp(used, 0, 100) / 100 * (bottom - top - 2 * inset);
         string P(double x, double y) => F(x) + " " + F(y);
+
+        var runsOut = view.Pace.Verdict == PaceVerdict.RunsOut;
+        var series = warn || runsOut ? Warn : color;
+        const string Clip = " clip-path=\"url(#c)\"";
 
         var sb = new StringBuilder();
         sb.Append(Inv($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"));
+        sb.Append("<defs>");
+        sb.Append(Inv($"<clipPath id=\"c\"><rect x=\"{F(left)}\" y=\"{F(top)}\" width=\"{F(right - left)}\" height=\"{F(bottom - top)}\" rx=\"{F(radius)}\"/></clipPath>"));
+        // One ramp from the top to the bottom of the track, so every row fades the same way
+        sb.Append(Inv($"<linearGradient id=\"a\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"{F(top)}\" x2=\"0\" y2=\"{F(bottom)}\">"));
+        sb.Append(Inv($"<stop offset=\"0\" stop-color=\"{series}\" stop-opacity=\"0.32\"/><stop offset=\"1\" stop-color=\"{series}\" stop-opacity=\"0.04\"/></linearGradient>"));
+        sb.Append("</defs>");
 
-        // Zero line and the even pace that would use the limit up exactly at the reset
-        var left = F(padX);
-        var right = F(padX + plotWidth);
-        var top = F(Y(0));
-        var bottom = F(Y(100));
-        sb.Append(Inv($"<path d=\"M{left} {bottom}H{right}\" stroke=\"{Track}\" stroke-opacity=\"{TrackOpacity}\" stroke-width=\"1\"/>"));
-        sb.Append(Inv($"<path d=\"M{left} {top}L{right} {bottom}\" stroke=\"{Track}\" stroke-opacity=\"{TrackOpacity}\" stroke-width=\"1\"/>"));
+        // Track, and the even pace that would use the limit up exactly at the reset
+        sb.Append(Inv($"<rect x=\"{F(left)}\" y=\"{F(top)}\" width=\"{F(right - left)}\" height=\"{F(bottom - top)}\" rx=\"{F(radius)}\" fill=\"{Track}\" fill-opacity=\"0.1\"/>"));
+        sb.Append(Inv($"<path d=\"M{P(left, Y(0))}L{P(right, Y(100))}\" stroke=\"{Track}\" stroke-opacity=\"0.45\" stroke-width=\"1\"{Clip}/>"));
 
-        // Previous window, placed by its own start
+        // Previous window, placed by its own start; never in the warning color, it is history
         if (view.Previous is { Count: > 0 } previous && view.PreviousStart is { } previousStart)
         {
-            var path = new StringBuilder("M" + P(padX, Y(0)));
-            foreach (var sample in Thin(previous.Select(s => (padX + Math.Clamp((s.Time - previousStart).TotalSeconds / span, 0, 1) * plotWidth, Y(s.Used)))))
+            var path = new StringBuilder("M" + P(left, Y(0)));
+            foreach (var sample in Thin(previous.Select(s => (left + Math.Clamp((s.Time - previousStart).TotalSeconds / span, 0, 1) * (right - left), Y(s.Used)))))
             {
                 path.Append("L" + P(sample.X, sample.Y));
             }
-            sb.Append(Inv($"<path d=\"{path}\" stroke=\"{Track}\" stroke-opacity=\"0.4\" stroke-width=\"1\" stroke-dasharray=\"1 3\"/>"));
+            sb.Append(Inv($"<path d=\"{path}\" stroke=\"{color}\" stroke-opacity=\"0.35\" stroke-width=\"1.25\"{Clip}/>"));
         }
 
         if (view.Samples.Count > 0)
         {
             // The window start is a known point: nothing was used yet
-            var times = new List<DateTime> { view.WindowStart };
-            var points = new List<(double X, double Y)> { (padX, Y(0)) };
+            var lastTime = view.WindowStart;
+            var points = new List<(double X, double Y)> { (left, Y(0)) };
             foreach (var sample in view.Samples)
             {
-                if (sample.Time > times[^1])
+                if (sample.Time > lastTime)
                 {
-                    times.Add(sample.Time);
+                    lastTime = sample.Time;
                     points.Add((X(sample.Time), Y(sample.Used)));
                 }
             }
 
-            var area = new StringBuilder("M" + P(points[0].X, Y(100)));
-            var solid = new StringBuilder();
-            var gaps = new StringBuilder();
-            var penDown = false;
+            // Stretches without readings (PC off) are bridged by a straight line: usage only grows,
+            // so the course lies close to it, and a different style there would make the line patchy
+            var line = new StringBuilder("M" + P(points[0].X, points[0].Y));
             var lastDrawn = points[0];
-            area.Append("L" + P(points[0].X, points[0].Y));
             for (var i = 1; i < points.Count; i++)
             {
-                var isLast = i == points.Count - 1;
-                var isGap = times[i] - times[i - 1] > UsageHistory.GapThreshold;
-                // Several samples on one pixel column add nothing; gaps and the last point always count
-                if (!isLast && !isGap && points[i].X - lastDrawn.X < 0.75)
+                // Several samples on one pixel column add nothing; the last point always counts
+                if (i < points.Count - 1 && points[i].X - lastDrawn.X < 0.75)
                 {
                     continue;
                 }
-
-                area.Append("L" + P(points[i].X, points[i].Y));
-                if (isGap)
-                {
-                    gaps.Append("M" + P(lastDrawn.X, lastDrawn.Y) + "L" + P(points[i].X, points[i].Y));
-                    penDown = false;
-                }
-                else
-                {
-                    solid.Append((penDown ? "" : "M" + P(lastDrawn.X, lastDrawn.Y)) + "L" + P(points[i].X, points[i].Y));
-                    penDown = true;
-                }
+                line.Append("L" + P(points[i].X, points[i].Y));
                 lastDrawn = points[i];
             }
-            area.Append("L" + P(lastDrawn.X, Y(100)) + "Z");
+            var area = $"M{P(points[0].X, bottom)}L{line.ToString()[1..]}L{P(lastDrawn.X, bottom)}Z";
 
-            var runsOut = view.Pace.Verdict == PaceVerdict.RunsOut;
-            var accent = runsOut ? Warn : Fill;
-            sb.Append(Inv($"<path d=\"{area}\" fill=\"{Fill}\" fill-opacity=\"0.16\"/>"));
-            if (gaps.Length > 0)
-            {
-                sb.Append(Inv($"<path d=\"{gaps}\" stroke=\"{Fill}\" stroke-opacity=\"0.7\" stroke-width=\"1.5\" stroke-dasharray=\"0.5 3.5\"/>"));
-            }
-            if (solid.Length > 0)
-            {
-                sb.Append(Inv($"<path d=\"{solid}\" stroke=\"{Fill}\" stroke-width=\"2\"/>"));
-            }
+            sb.Append(Inv($"<path d=\"{area}\" fill=\"url(#a)\"{Clip}/>"));
+            sb.Append(Inv($"<path d=\"{line}\" stroke=\"{series}\" stroke-width=\"2\"/>"));
 
             // Projection from the latest reading on
             var now = points[^1];
             (double X, double Y)? end = view.Pace.Verdict switch
             {
                 PaceVerdict.RunsOut when view.Pace.RunsOutAt is { } at => (X(at), Y(100)),
-                PaceVerdict.OnTrack or PaceVerdict.Tight => (padX + plotWidth, Y(view.Pace.ProjectedUsed)),
-                PaceVerdict.Idle => (padX + plotWidth, now.Y),
+                PaceVerdict.OnTrack or PaceVerdict.Tight => (right, Y(view.Pace.ProjectedUsed)),
+                PaceVerdict.Idle => (right, now.Y),
                 _ => null,
             };
             if (end is { } target && target.X > now.X + 1)
             {
-                sb.Append(Inv($"<path d=\"M{P(now.X, now.Y)}L{P(target.X, target.Y)}\" stroke=\"{accent}\" stroke-opacity=\"{(runsOut ? "1" : "0.75")}\" stroke-width=\"1.5\" stroke-dasharray=\"3 3.5\"/>"));
+                sb.Append(Inv($"<path d=\"M{P(now.X, now.Y)}L{P(target.X, target.Y)}\" stroke=\"{series}\" stroke-opacity=\"{(runsOut ? "1" : "0.7")}\" stroke-width=\"1.5\" stroke-dasharray=\"3 3.5\"/>"));
                 if (runsOut)
                 {
-                    // Where the limit runs dry
-                    sb.Append(Inv($"<path d=\"M{F(target.X)} {F(target.Y - 5)}V{F(target.Y)}\" stroke=\"{Warn}\" stroke-width=\"2\"/>"));
+                    // Where the limit runs dry: an open ring, so it reads on any surface
+                    sb.Append(Inv($"<circle cx=\"{F(target.X)}\" cy=\"{F(target.Y)}\" r=\"3\" stroke=\"{Warn}\" stroke-width=\"1.5\"/>"));
                 }
             }
-            sb.Append(Inv($"<circle cx=\"{F(now.X)}\" cy=\"{F(now.Y)}\" r=\"3.5\" fill=\"{accent}\"/>"));
+
+            // Latest reading with a halo in its own color: a ring in the surface color would need the theme
+            sb.Append(Inv($"<circle cx=\"{F(now.X)}\" cy=\"{F(now.Y)}\" r=\"{F(halo)}\" fill=\"{series}\" fill-opacity=\"0.22\"/>"));
+            sb.Append(Inv($"<circle cx=\"{F(now.X)}\" cy=\"{F(now.Y)}\" r=\"4\" fill=\"{series}\"/>"));
         }
 
         sb.Append("</svg>");
@@ -193,7 +188,7 @@ internal static class UsageGraphics
     /// One column per value (e.g. per day of the month). Columns up to <paramref name="current"/> are
     /// drawn by their value, the current one stronger; later ones are only a stub on the baseline.
     /// </summary>
-    public static string Columns(int width, int height, IReadOnlyList<double> values, int current)
+    public static string Columns(int width, int height, IReadOnlyList<double> values, int current, string color = Fill)
     {
         const double gap = 3;
         var count = Math.Max(1, values.Count);
@@ -211,7 +206,7 @@ internal static class UsageGraphics
             {
                 // Never lower than 3 px, so a cheap day still shows
                 var columnHeight = Math.Max(3, values[i] / max * height);
-                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - columnHeight)}\" width=\"{F(columnWidth)}\" height=\"{F(columnHeight)}\" rx=\"{radius}\" fill=\"{Fill}\" fill-opacity=\"{(i == current ? "1" : "0.55")}\"/>"));
+                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - columnHeight)}\" width=\"{F(columnWidth)}\" height=\"{F(columnHeight)}\" rx=\"{radius}\" fill=\"{color}\" fill-opacity=\"{(i == current ? "1" : "0.55")}\"/>"));
             }
             else
             {

@@ -7,7 +7,7 @@ Stand: 12.11.2026. Grundlage ist `docs/design/briefing.md`.
 - **Standard-Layout ist Variante B (Zeilen).**
 - **Alle vier Varianten bleiben erhalten** und sind in den Einstellungen des Widgets umschaltbar.
 - **Die neuen Dock-Icons sind Standard**, die bisherigen Icons bleiben als Alternative wählbar.
-- Farblogik (Annahme, nicht ausdrücklich bestätigt): Balken und Ringe sind neutral grau, die Markenfarbe erscheint nur bei einem Limit unter 20 %.
+- Farblogik (Annahme, nicht ausdrücklich bestätigt): Balken und Ringe sind neutral grau, die Markenfarbe erscheint nur bei einem Limit unter 20 %. Überholt: Seit Abschnitt 11 tragen Balken und Ringe die Windows-Akzentfarbe.
 
 ### Einstellungen
 
@@ -255,3 +255,29 @@ Burn-down passend zu „% left“: Zeit von links (Fensterbeginn) nach rechts (R
 - Passt das Pace-Layout mit 4 Limits ohne Scrollen in die 330 px, und bricht `Runs out Mon 21:00` in 132 px nicht um? Ausweichlösung: Urteil in die Reset-Zeile links.
 - Bleibt die Kopfzeile mit Tarif, Kostenzeile und „Last updated …“ einzeilig?
 
+## 11. Nachtrag: Systemakzent und überarbeitetes Diagramm
+
+Stand: 30.11.2026. Ersetzt in Abschnitt 5 die Zeile „Füllung (normal)“ und in Abschnitt 10 die Tabelle „Diagramm“.
+
+### Grafikfarbe
+
+- Balken, Ringe, Pace-Diagramme sowie Säulen und Balken der Kostenseite nutzen die Windows-Akzentfarbe: im dunklen Theme `AccentLight2`, im hellen `AccentDark1`, wie Fluent bei Akzentflächen.
+- Theme und Akzent kommen aus den Windows-Einstellungen (`UISettings`) und werden bei jedem Aufbau der Karte neu gelesen. Sind sie nicht lesbar, gilt wie bisher `#8A8A8A`.
+- Spur, Warnfarbe `#D97757`, Warndreieck und Fehlersymbol bleiben unverändert.
+- Ist der Systemakzent selbst orange oder rot, ähnelt er der Warnfarbe. Die Warnung bleibt dann am Warndreieck und am Urteil erkennbar.
+- Grenze: Wird in der Command Palette ein anderes Theme eingestellt als in Windows, passt der Farbton nicht zum Hintergrund. Der Host teilt Erweiterungen sein Theme nicht mit.
+
+### Diagramm
+
+Innenabstand 6 px links und rechts, 4 px oben und unten. Der Verlauf läuft 2 px innerhalb der Fläche von 100 % bis 0 %, damit Punkt und Halo auch bei vollem oder leerem Limit ganz im Bild bleiben.
+
+| Element | Darstellung |
+|---|---|
+| Fläche | Rechteck mit Radius 4 px, `#808080` mit 10 % |
+| Ideallinie | Diagonale, 1 px, `#808080` mit 45 % |
+| Vorheriges Fenster | 1,25 px, Akzent mit 35 %, durchgezogen |
+| Verlauf | 2 px in Akzent. Strecken ohne Messwert (PC aus) werden gerade überbrückt und nicht mehr gesondert gezeichnet. |
+| Fläche unter dem Verlauf | Farbverlauf von Akzent mit 32 % (oben) zu 4 % (unten), auf die abgerundete Fläche beschnitten |
+| Aktueller Stand | Kreis mit Radius 4 px, dazu ein Halo mit Radius 6 px und 22 % |
+| Prognose | 1,5 px, gestrichelt (3 / 3,5), 70 %, bis zum Reset |
+| Knapp oder „Runs out“ | Die ganze Reihe (Linie, Fläche, Punkt, Prognose) in `#D97757`. Bei „Runs out“ hat die Prognose 100 % und endet an der Nulllinie mit einem offenen Ring (Radius 3 px, Strich 1,5 px). |
