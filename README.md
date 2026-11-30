@@ -105,6 +105,12 @@ For a full trace, create an empty file `%TEMP%\claudeusage-debug.on` and check `
 - Bump the version in `Package.appxmanifest`, then run `build-and-install.ps1`
 - Check PowerShell output for build errors
 
+### Releases
+
+A push to `main` publishes a release when the version in `Package.appxmanifest` has none yet. The release workflow builds the package, creates the tag `v0.1.20` for version `0.1.20.0` on the pushed commit, and publishes the release with the zip and generated notes. Pushes with an already-released version end after the version check.
+
+So a version bump only reaches `main` together with the release it belongs to. Bumps for local test installs stay unpushed. Pushing a tag does not start a release. To retry a failed release, re-run the workflow or start it by hand (*Actions → Release → Run workflow*).
+
 ### Release signing
 
 MSIX packages must be signed with a certificate whose subject equals the `Publisher` in `Package.appxmanifest`. The release workflow uses the repository secrets `SIGNING_PFX_BASE64` (base64-encoded PFX) and `SIGNING_PFX_PASSWORD` if they are set, so every release is signed with the same certificate and users only trust it once. Without them, each release is signed with a fresh throwaway certificate.

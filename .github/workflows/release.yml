@@ -1,17 +1,57 @@
 name: Release
 
+# A push to main that carries a manifest version without a release builds and publishes that
+# release; the tag is created with it. Pushed tags are not used as a trigger: on this repository
+# GitHub never started a workflow for them.
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
   workflow_dispatch:
 
 # Creating the release needs write access; the repository default for the workflow token is read-only
 permissions:
   contents: write
 
+# Two quick pushes must not publish the same version twice
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      exists: ${{ steps.check.outputs.exists }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check for a release of the manifest version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP '<Identity\b[^>]*\bVersion="\K[0-9.]+' ClaudeUsage/Package.appxmanifest)
+          if [ -z "$version" ]; then
+            echo "::error::No version found in ClaudeUsage/Package.appxmanifest"
+            exit 1
+          fi
+          # 0.1.19.0 is released as v0.1.19
+          tag="v${version%.0}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released; nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "$tag has no release yet; building it."
+          fi
+
   build:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
     runs-on: windows-latest
     steps:
       - name: Checkout Code
@@ -41,9 +81,8 @@ jobs:
         shell: powershell
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v1
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: ClaudeUsage-Release.zip
+        # Creates the tag on the built commit; an existing tag of that name is used as it is
+        run: gh release create "${{ needs.version.outputs.tag }}" ClaudeUsage-Release.zip --target "$env:GITHUB_SHA" --title "${{ needs.version.outputs.tag }}" --generate-notes
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
