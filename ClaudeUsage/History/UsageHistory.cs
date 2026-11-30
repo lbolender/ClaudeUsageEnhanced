@@ -82,7 +82,7 @@ public sealed class UsageHistory
             {
                 smoother.Reset();
             }
-            smoother.Push(RawPace(key, _windows[key][^1], time).Verdict);
+            smoother.Push(RawPace(key, _windows[key][^1], time));
 
             if (_filePath != null && lines.Written.Count > 0)
             {
@@ -173,10 +173,12 @@ public sealed class UsageHistory
                 return null;
             }
 
+            // A held verdict keeps the time and projection it was shown with; the fresh result
+            // belongs to another verdict (taking only its time left "runs out" without one)
             var pace = RawPace(key, window, now);
-            if (_smoothers.TryGetValue(key, out var smoother) && smoother.Shown != pace.Verdict)
+            if (_smoothers.TryGetValue(key, out var smoother) && smoother.ShownResult is { } shown && shown.Verdict != pace.Verdict)
             {
-                pace = pace with { Verdict = smoother.Shown, RunsOutAt = smoother.Shown == PaceVerdict.RunsOut ? pace.RunsOutAt : null };
+                pace = shown;
             }
 
             var length = WindowLength(key);

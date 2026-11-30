@@ -77,7 +77,7 @@ internal sealed class UsagePage : ContentPage
         string template;
         try
         {
-            template = UsageCard.Build(result, _settings.Layout, _history, costLine, SystemAccent.Current());
+            template = UsageCard.Build(result, _settings.Layout, _history, costLine, SystemAccent.Current(), _settings.ChartPrevious);
         }
         catch (Exception ex)
         {

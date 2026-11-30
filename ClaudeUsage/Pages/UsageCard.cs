@@ -30,8 +30,9 @@ internal static class UsageCard
     /// <param name="history">Recorded usage for the pace layout; without it that layout shows plain bars.</param>
     /// <param name="costLine">Cost text for the header, or null to leave it out.</param>
     /// <param name="color">Series color of bars, rings and charts (see <see cref="SystemAccent"/>).</param>
+    /// <param name="showPrevious">Whether the pace charts show the previous window for comparison.</param>
     public static string Build(UsageResult result, string layout, UsageHistory? history = null, string? costLine = null,
-        string color = UsageGraphics.Fill)
+        string color = UsageGraphics.Fill, bool showPrevious = true)
     {
         var body = new JsonArray();
         var snapshot = result.Snapshot;
@@ -49,7 +50,7 @@ internal static class UsageCard
             if (layout == UsageSettings.LayoutPace && history != null)
             {
                 var now = DateTime.UtcNow;
-                limits = limits.Select(l => l with { Pace = history.GetView(l.Key, now) }).ToList();
+                limits = limits.Select(l => l with { Pace = WithoutPrevious(history.GetView(l.Key, now), !showPrevious) }).ToList();
             }
             var blocks = layout switch
             {
@@ -140,6 +141,9 @@ internal static class UsageCard
                 separator: true, spacing: compact ? "small" : "medium");
         });
     }
+
+    private static PaceView? WithoutPrevious(PaceView? view, bool drop) =>
+        drop && view != null ? view with { Previous = null, PreviousStart = null } : view;
 
     /// <summary>The verdict in words, e.g. "On track" or "Runs out Mon 21:00"; empty when there is none.</summary>
     internal static string DescribePace(PaceResult pace) => pace.Verdict switch

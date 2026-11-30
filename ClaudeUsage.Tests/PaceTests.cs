@@ -273,4 +273,21 @@ public class UsageHistoryTests : IDisposable
         Assert.Equal(PaceVerdict.RunsOut, pace.Verdict);
         Assert.NotNull(pace.RunsOutAt);
     }
+
+    [Fact]
+    public void A_held_runs_out_verdict_keeps_its_time()
+    {
+        var history = new UsageHistory(null);
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(60), 10, Reset);
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(120), 20, Reset);
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(123), 60, Reset);
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(126), 62, Reset);
+        var runsOutAt = history.GetView(UsageHistory.SessionKey, Start.AddMinutes(126))!.Pace.RunsOutAt;
+
+        // Usage stopped: the new reading alone says idle, the shown verdict stays "runs out" for now
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(180), 62, Reset);
+        var pace = history.GetView(UsageHistory.SessionKey, Start.AddMinutes(181))!.Pace;
+        Assert.Equal(PaceVerdict.RunsOut, pace.Verdict);
+        Assert.Equal(runsOutAt, pace.RunsOutAt);
+    }
 }

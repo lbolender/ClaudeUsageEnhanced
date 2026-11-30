@@ -7,7 +7,7 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap3 com rescap">
 
-  <Identity Name="LBolender.ClaudeUsage" Publisher="CN=LBolender-Dev" Version="0.1.18.0" />
+  <Identity Name="LBolender.ClaudeUsage" Publisher="CN=LBolender-Dev" Version="0.1.19.0" />
 
   <Properties>
     <DisplayName>Claude Usage</DisplayName>

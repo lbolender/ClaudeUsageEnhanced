@@ -151,6 +151,24 @@ public sealed class VerdictSmoother
 
     public PaceVerdict Shown => _shown ?? PaceVerdict.Unknown;
 
+    /// <summary>
+    /// Result of the latest reading that agreed with the shown verdict. While a verdict is held
+    /// against a newer reading, its time and projection come from here: the newer reading's own
+    /// result belongs to a different verdict (a "runs out" has no time without it).
+    /// </summary>
+    public PaceResult? ShownResult { get; private set; }
+
+    /// <summary>Feeds the result of a new reading and returns the verdict to show.</summary>
+    public PaceVerdict Push(PaceResult raw)
+    {
+        var shown = Push(raw.Verdict);
+        if (raw.Verdict == shown)
+        {
+            ShownResult = raw;
+        }
+        return shown;
+    }
+
     /// <summary>Feeds the verdict of a new reading and returns the verdict to show.</summary>
     public PaceVerdict Push(PaceVerdict raw)
     {
@@ -175,5 +193,6 @@ public sealed class VerdictSmoother
     {
         _shown = null;
         _pending = null;
+        ShownResult = null;
     }
 }

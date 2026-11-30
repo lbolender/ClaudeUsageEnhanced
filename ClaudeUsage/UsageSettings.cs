@@ -30,6 +30,9 @@ internal sealed class UsageSettings : JsonSettingsManager
     private readonly ToggleSetting _dockCost = new("dockCost", "Cost in dock",
         "Show what today's usage would have cost at API prices as a dock item", true);
 
+    private readonly ToggleSetting _chartPrevious = new("chartPrevious", "Previous window in charts",
+        "Show the previous window as a faint comparison line in the pace charts", true);
+
     private readonly ChoiceSetSetting _dockIcons = new("dockIcons", "Dock icons", "Icons shown next to the dock values",
     [
         new("New", "new"),
@@ -47,11 +50,14 @@ internal sealed class UsageSettings : JsonSettingsManager
 
     public bool DockCost => _dockCost.Value;
 
+    public bool ChartPrevious => _chartPrevious.Value;
+
     public UsageSettings()
     {
         FilePath = Path.Combine(Utilities.BaseSettingsPath("ClaudeUsage"), "settings.json");
 
         Settings.Add(_layout);
+        Settings.Add(_chartPrevious);
         Settings.Add(_dockIcons);
         Settings.Add(_dockCost);
 

@@ -275,7 +275,7 @@ Innenabstand 6 px links und rechts, 4 px oben und unten. Der Verlauf läuft 2 px
 |---|---|
 | Fläche | Rechteck mit Radius 4 px, `#808080` mit 10 % |
 | Ideallinie | Diagonale, 1 px, `#808080` mit 45 % |
-| Vorheriges Fenster | 1,25 px, Akzent mit 35 %, durchgezogen |
+| Vorheriges Fenster | 1,25 px, Akzent mit 35 %, durchgezogen. Abschaltbar über die Einstellung `chartPrevious` (Previous window in charts, Schalter, Standard an). |
 | Verlauf | 2 px in Akzent. Strecken ohne Messwert (PC aus) werden gerade überbrückt und nicht mehr gesondert gezeichnet. |
 | Fläche unter dem Verlauf | Farbverlauf von Akzent mit 32 % (oben) zu 4 % (unten), auf die abgerundete Fläche beschnitten |
 | Aktueller Stand | Kreis mit Radius 4 px, dazu ein Halo mit Radius 6 px und 22 % |
