@@ -185,33 +185,29 @@ internal static class UsageGraphics
     }
 
     /// <summary>
-    /// One column per value (e.g. per day of the month). Columns up to <paramref name="current"/> are
-    /// drawn by their value, the current one stronger; later ones are only a stub on the baseline.
+    /// One column of a column chart (e.g. one day of the month), as its own image so that each can
+    /// carry its own tooltip. <paramref name="value"/> is drawn against <paramref name="max"/>, the
+    /// <paramref name="current"/> column stronger; one that is not <paramref name="drawn"/> (a later
+    /// day) or has no value is only a stub on the baseline. Half the gap between columns is left free
+    /// on either side, so images placed edge to edge keep the gap while their hover areas touch.
     /// </summary>
-    public static string Columns(int width, int height, IReadOnlyList<double> values, int current, string color = Fill)
+    public static string DayColumn(int width, int height, double value, double max, bool current, bool drawn, string color = Fill)
     {
-        const double gap = 3;
-        var count = Math.Max(1, values.Count);
-        var columnWidth = (width - gap * (count - 1)) / count;
-        var max = values.Count > 0 ? values.Max() : 0;
-        var radius = F(Math.Min(2, columnWidth / 2));
+        const double halfGap = 1.5;
+        var columnWidth = Math.Max(1, width - 2 * halfGap);
+        var x = F(halfGap);
 
         var sb = new StringBuilder();
         sb.Append(Inv($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\" preserveAspectRatio=\"none\">"));
-        for (var i = 0; i < values.Count; i++)
+        if (drawn && value > 0 && max > 0)
         {
-            var x = F(i * (columnWidth + gap));
-            var hasValue = i <= current && values[i] > 0 && max > 0;
-            if (hasValue)
-            {
-                // Never lower than 3 px, so a cheap day still shows
-                var columnHeight = Math.Max(3, values[i] / max * height);
-                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - columnHeight)}\" width=\"{F(columnWidth)}\" height=\"{F(columnHeight)}\" rx=\"{radius}\" fill=\"{color}\" fill-opacity=\"{(i == current ? "1" : "0.55")}\"/>"));
-            }
-            else
-            {
-                sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - 2)}\" width=\"{F(columnWidth)}\" height=\"2\" rx=\"1\" fill=\"{Track}\" fill-opacity=\"{TrackOpacity}\"/>"));
-            }
+            // Never lower than 3 px, so a cheap day still shows
+            var columnHeight = Math.Max(3, value / max * height);
+            sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - columnHeight)}\" width=\"{F(columnWidth)}\" height=\"{F(columnHeight)}\" rx=\"{F(Math.Min(2, columnWidth / 2))}\" fill=\"{color}\" fill-opacity=\"{(current ? "1" : "0.55")}\"/>"));
+        }
+        else
+        {
+            sb.Append(Inv($"<rect x=\"{x}\" y=\"{F(height - 2)}\" width=\"{F(columnWidth)}\" height=\"2\" rx=\"1\" fill=\"{Track}\" fill-opacity=\"{TrackOpacity}\"/>"));
         }
         sb.Append("</svg>");
         return DataUri(sb.ToString());

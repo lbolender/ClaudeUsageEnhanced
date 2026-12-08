@@ -281,3 +281,26 @@ Innenabstand 6 px links und rechts, 4 px oben und unten. Der Verlauf läuft 2 px
 | Aktueller Stand | Kreis mit Radius 4 px, dazu ein Halo mit Radius 6 px und 22 % |
 | Prognose | 1,5 px, gestrichelt (3 / 3,5), 70 %, bis zum Reset |
 | Knapp oder „Runs out“ | Die ganze Reihe (Linie, Fläche, Punkt, Prognose) in `#D97757`. Bei „Runs out“ hat die Prognose 100 % und endet an der Nulllinie mit einem offenen Ring (Radius 3 px, Strich 1,5 px). |
+
+## 12. Nachtrag: Höhere Diagramme und Tooltip je Tag
+
+Stand: 08.12.2026. Ersetzt in Abschnitt 10 die Diagrammhöhen in der Tabelle „Pace-Zeile“ und die Maße des Säulendiagramms der Kostenseite.
+
+### Pace-Zeile
+
+- Verlaufsdiagramm 344 px breit, **76 px** hoch bei bis zu 3 Limits, **48 px** bei 4 (bisher 44 / 32). Höher als 76 px wirkt das Diagramm bei dieser Breite gedrungen, daher auch bei 2 Limits 76 px.
+- Zeilenabstand immer 16 px (bisher bei 4 Limits 4 px). Der Wert bleibt bei 4 Limits eine Textstufe kleiner.
+- Am Gerät geprüft (800 × 480 px Fenster, 200 %): 3 Limits mit 76 px und 4 Limits mit 48 px passen ohne Scrollen; 2 Limits passten schon mit 96 px. Die Reserve unter der letzten Zeile sinkt bei 3 Limits von etwa 125 px auf etwa 30 bis 40 px.
+
+### Kostenseite
+
+- Säulendiagramm 730 × **72 px** (bisher 40 px).
+- Jede Säule ist eine eigene Spalte mit `selectAction`. Beim Hovern zeigt der Host deren Tooltip: `Tue, Dec 2 · $42.10`, für heute `Today · $147`. `≥ ` steht nur an Tagen mit Nutzung eines Modells ohne Preis. Künftige Tage haben keinen Tooltip.
+- Hover ist damit entgegen dem Briefing möglich, aber nur als Tooltip und dezente Hervorhebung der Spalte (Stil `Adaptive.SelectAction` des Renderers).
+- Weil die Spalten fokussierbar sind, setzt der Host beim Öffnen den Fokus auf die erste, und Enter löst deren Aktion aus. Die Aktion aktualisiert deshalb wie „Refresh“; auch ein Klick auf eine Säule aktualisiert.
+
+### Noch am Gerät zu prüfen
+
+- Anderer Monitor bzw. andere Skalierung: Inhalt und Fenster rechnen beide in effektiven Pixeln, die Optik sollte gleich bleiben.
+- 2 Limits mit 76 px (geprüft nur mit 96 px).
+- 4 Limits mit dem Urteil `Runs out Mon 21:00`: Der Text bricht nicht um (`wrap` aus), geschätzt etwa 113 von 132 px breit; prüfen, dass er nicht abgeschnitten wird.

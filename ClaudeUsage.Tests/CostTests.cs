@@ -247,6 +247,22 @@ public class CostLedgerTests : IDisposable
     }
 
     [Fact]
+    public void Only_days_with_an_unknown_model_are_flagged()
+    {
+        var ledger = new CostLedger();
+        ledger.Add(Entry("msg_1", "2026-11-28T10:00:00Z", "claude-opus-5-5"), Zone, Now);
+        ledger.Add(Entry("msg_2", "2026-11-20T10:00:00Z", "claude-opus-5-5"), Zone, Now);
+        ledger.Add(Entry("msg_3", "2026-11-20T10:00:00Z", "claude-nova-9"), Zone, Now);
+
+        var summary = ledger.Summarize(Now, new PriceTable());
+        Assert.Equal(summary.Days.Count, summary.UnpricedDays.Count);
+        Assert.True(summary.UnpricedDays[19]);
+        Assert.False(summary.UnpricedDays[27]);
+        Assert.False(summary.UnpricedDays[0]);
+        Assert.Equal(20, summary.Days[19], 6);
+    }
+
+    [Fact]
     public void Survives_saving_and_loading()
     {
         var path = Path.Combine(_dir, "cost-ledger.json");
