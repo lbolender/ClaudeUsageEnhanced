@@ -115,15 +115,11 @@ internal static class UsageCard
 
     private static IEnumerable<JsonNode> Pace(List<Limit> limits, string color)
     {
-        // The charts take the flyout height that is left (about 330 px, see docs/design/handoff):
-        // four limits only fit with a lower chart, closer rows and a smaller value
+        // The charts take the flyout height that is left (about 330 px, see docs/design/handoff);
+        // four limits only fit with a lower chart and a smaller value. Fewer than three keep the
+        // height of three: taller charts look squat at this width.
         var compact = limits.Count > 3;
-        var chartHeight = limits.Count switch
-        {
-            <= 2 => 96,
-            3 => 76,
-            _ => 56,
-        };
+        var chartHeight = compact ? 48 : 76;
         const int chartWidth = 344;
         return limits.Select(limit =>
         {
@@ -144,7 +140,7 @@ internal static class UsageCard
                         Text(limit.Resets, "small", subtle: true, spacing: "small"))),
                     VCenter(Col("stretch", chart), "large"),
                     VCenter(Col("132px", value.ToArray()), "large")),
-                separator: true, spacing: compact ? "small" : "medium");
+                separator: true, spacing: "medium");
         });
     }
 
