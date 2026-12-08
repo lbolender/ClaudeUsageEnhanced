@@ -80,7 +80,7 @@ internal static class CostCard
     }
 
     // Each day is a column of its own: hovering one shows its cost as a tooltip. The host shows the
-    // tooltip of a select action; the action itself (a submit) does nothing, the page stays open.
+    // tooltip of a select action; the action itself (a submit) refreshes like Enter, see CostPage.
     private static JsonObject DayColumns(CostSummary summary, string color)
     {
         var today = summary.Day.Day - 1;
