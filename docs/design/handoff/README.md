@@ -290,7 +290,7 @@ Stand: 08.12.2026. Ersetzt in Abschnitt 10 die Diagrammhöhen in der Tabelle „
 
 - Verlaufsdiagramm 344 px breit, **76 px** hoch bei bis zu 3 Limits, **48 px** bei 4 (bisher 44 / 32). Höher als 76 px wirkt das Diagramm bei dieser Breite gedrungen, daher auch bei 2 Limits 76 px.
 - Zeilenabstand immer 16 px (bisher bei 4 Limits 4 px). Der Wert bleibt bei 4 Limits eine Textstufe kleiner.
-- Am Gerät geprüft (800 × 480 px Fenster): 2, 3 und 4 Limits passen ohne Scrollen. Die Reserve unter der letzten Zeile sinkt bei 3 Limits von etwa 125 px auf etwa 30 bis 40 px.
+- Am Gerät geprüft (800 × 480 px Fenster, 200 %): 3 Limits mit 76 px und 4 Limits mit 48 px passen ohne Scrollen; 2 Limits passten schon mit 96 px. Die Reserve unter der letzten Zeile sinkt bei 3 Limits von etwa 125 px auf etwa 30 bis 40 px.
 
 ### Kostenseite
 
@@ -298,3 +298,9 @@ Stand: 08.12.2026. Ersetzt in Abschnitt 10 die Diagrammhöhen in der Tabelle „
 - Jede Säule ist eine eigene Spalte mit `selectAction`. Beim Hovern zeigt der Host deren Tooltip: `Tue, Dec 2 · $42.10`, für heute `Today · $147`. `≥ ` steht nur an Tagen mit Nutzung eines Modells ohne Preis. Künftige Tage haben keinen Tooltip.
 - Hover ist damit entgegen dem Briefing möglich, aber nur als Tooltip und dezente Hervorhebung der Spalte (Stil `Adaptive.SelectAction` des Renderers).
 - Weil die Spalten fokussierbar sind, setzt der Host beim Öffnen den Fokus auf die erste, und Enter löst deren Aktion aus. Die Aktion aktualisiert deshalb wie „Refresh“; auch ein Klick auf eine Säule aktualisiert.
+
+### Noch am Gerät zu prüfen
+
+- Anderer Monitor bzw. andere Skalierung: Inhalt und Fenster rechnen beide in effektiven Pixeln, die Optik sollte gleich bleiben.
+- 2 Limits mit 76 px (geprüft nur mit 96 px).
+- 4 Limits mit dem Urteil `Runs out Mon 21:00`: Der Text bricht nicht um (`wrap` aus), geschätzt etwa 113 von 132 px breit; prüfen, dass er nicht abgeschnitten wird.
