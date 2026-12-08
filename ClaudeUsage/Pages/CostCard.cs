@@ -14,6 +14,7 @@ internal static class CostCard
     // The page has room for this many model lines; the cheapest ones are summed up as "Other"
     private const int MaxModelRows = 4;
     private const int ChartWidth = 730;
+    private const int ChartHeight = 72;
 
     /// <param name="color">Series color of the columns and bars (see <see cref="SystemAccent"/>).</param>
     public static string Build(CostSummary? summary, string color = UsageGraphics.Fill)
@@ -71,11 +72,41 @@ internal static class CostCard
             ["type"] = "Container",
             ["spacing"] = "medium",
             ["items"] = new JsonArray(
-                Image(UsageGraphics.Columns(ChartWidth, 40, summary.Days, summary.Day.Day - 1, color), ChartWidth, 40),
+                DayColumns(summary, color),
                 SetSpacing(ColumnSet(null,
                     Col("stretch", Text(first.ToString("MMM d", CultureInfo.InvariantCulture), "small", subtle: true)),
                     Col("stretch", Text(last.ToString("MMM d", CultureInfo.InvariantCulture), "small", subtle: true, align: "right"))), "small")),
         };
+    }
+
+    // Each day is a column of its own: hovering one shows its cost as a tooltip. The host shows the
+    // tooltip of a select action; the action itself (a submit) does nothing, the page stays open.
+    private static JsonObject DayColumns(CostSummary summary, string color)
+    {
+        var today = summary.Day.Day - 1;
+        var max = summary.Days.Count > 0 ? summary.Days.Max() : 0;
+        var imageWidth = ChartWidth / Math.Max(1, summary.Days.Count);
+        var columns = summary.Days.Select((value, index) =>
+        {
+            var image = Image(UsageGraphics.DayColumn(imageWidth, ChartHeight, value, max, index == today, index <= today, color), imageWidth, ChartHeight);
+            image["horizontalAlignment"] = "center";
+            var column = SetSpacing(Col("stretch", image), "none");
+            if (index <= today)
+            {
+                var date = new DateOnly(summary.Day.Year, summary.Day.Month, index + 1);
+                var text = (index == today ? "Today" : date.ToString("ddd, MMM d", CultureInfo.InvariantCulture))
+                    + " · " + CostFormat.Money(value, summary.UnpricedDays[index]);
+                column["selectAction"] = new JsonObject
+                {
+                    ["type"] = "Action.Submit",
+                    ["title"] = text,
+                    ["tooltip"] = text,
+                    ["data"] = new JsonObject { ["day"] = index + 1 },
+                };
+            }
+            return column;
+        });
+        return ColumnSet(null, columns.ToArray());
     }
 
     private static IEnumerable<JsonNode> Models(CostSummary summary, string color)

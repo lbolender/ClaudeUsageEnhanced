@@ -9,7 +9,7 @@ public sealed record ModelCost(string Model, double Month, double Today, bool Pr
 /// <summary>
 /// What the UI shows. <paramref name="Days"/> holds the cost of each day of the month (index 0 is
 /// the 1st). <paramref name="HasUnpriced"/> means some usage belongs to a model without a known
-/// price, so the totals are a lower bound.
+/// price, so the totals are a lower bound; <paramref name="UnpricedDays"/> says the same of each day.
 /// </summary>
 public sealed record CostSummary(
     DateOnly Day,
@@ -17,7 +17,8 @@ public sealed record CostSummary(
     double Month,
     bool HasUnpriced,
     IReadOnlyList<ModelCost> Models,
-    IReadOnlyList<double> Days);
+    IReadOnlyList<double> Days,
+    IReadOnlyList<bool> UnpricedDays);
 
 /// <summary>
 /// Durable token totals per local day and model, plus what is needed to continue a scan: how far
@@ -88,6 +89,7 @@ public sealed class CostLedger
         var today = DayKey(nowLocal);
         var monthPrefix = MonthKey(nowLocal) + "-";
         var days = new double[DateTime.DaysInMonth(nowLocal.Year, nowLocal.Month)];
+        var unpricedDays = new bool[days.Length];
         var byModel = new Dictionary<string, (double Month, double Today, bool Priced)>(StringComparer.Ordinal);
         var unpriced = false;
 
@@ -105,6 +107,7 @@ public sealed class CostLedger
                 var priced = prices.TryGet(modelKey, out var price);
                 var cost = priced ? price.Cost(tokens) : 0;
                 unpriced |= !priced;
+                unpricedDays[dayOfMonth - 1] |= !priced;
                 days[dayOfMonth - 1] += cost;
 
                 // Price variants (fast mode, long prompts) are shown under their model
@@ -119,7 +122,7 @@ public sealed class CostLedger
             .OrderByDescending(m => m.Month)
             .ThenBy(m => m.Model, StringComparer.Ordinal)
             .ToList();
-        return new CostSummary(DateOnly.FromDateTime(nowLocal), days[nowLocal.Day - 1], days.Sum(), unpriced, list, days);
+        return new CostSummary(DateOnly.FromDateTime(nowLocal), days[nowLocal.Day - 1], days.Sum(), unpriced, list, days, unpricedDays);
     }
 
     // ── Persistence ──
