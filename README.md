@@ -69,7 +69,7 @@ The projection extends your recent rate to the reset: the last 45 minutes for th
 | `Idle` | Nothing was used recently |
 | *(none)* | Too early in the window, or no reset time known |
 
-A weekly limit only reports `Runs out` when the average since the start of the week overshoots as well; a single busy day is not extrapolated over nights and the weekend. A verdict changes only after two readings in a row agree, so it does not flicker.
+A weekly limit only reports `Runs out` when the average since the start of the week overshoots as well; a single busy day is not extrapolated over nights and the weekend: when only the last 24 hours overshoot, it reports `Tight` instead. A verdict changes only after two readings in a row agree, so it does not flicker.
 
 ### API value
 
