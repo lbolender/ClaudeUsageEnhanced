@@ -109,6 +109,21 @@ public class PaceCalculatorTests
         Assert.Equal(PaceVerdict.RunsOut, pace.Verdict);
         Assert.NotNull(pace.RunsOutAt);
     }
+
+    [Fact]
+    public void Week_with_a_heavy_start_and_a_quiet_day_is_on_track()
+    {
+        var start = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc);
+        var reset = start.AddDays(7);
+        var now = start.AddDays(2);
+        var lookback = TimeSpan.FromHours(24);
+        // 26 % on the first evening, then only 3 % in the last day
+        UsageSample[] heavyStart = [new(start.AddHours(10), 26), new(start.AddDays(1), 26), new(now, 29)];
+        var pace = PaceCalculator.Compute(heavyStart, start, reset, now, lookback, requireAverage: true);
+        // recent: 29 + 0.125 × 120 = 44; average: 29 + 29 / 48 × 120 = 101.5, overshooting on its own
+        Assert.Equal(PaceVerdict.OnTrack, pace.Verdict);
+        Assert.Equal(44, pace.ProjectedUsed, 1);
+    }
 }
 
 public class VerdictSmootherTests

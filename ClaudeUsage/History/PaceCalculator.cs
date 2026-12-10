@@ -10,7 +10,10 @@ public enum PaceVerdict
     /// <summary>Nothing was used recently.</summary>
     Idle,
     OnTrack,
-    /// <summary>Projected to end between 90 and 100 percent used, or only one of two rates overshoots.</summary>
+    /// <summary>
+    /// Projected to end between 90 and 100 percent used; for long windows also when the recent rate
+    /// alone overshoots.
+    /// </summary>
     Tight,
     /// <summary>Projected to hit 100 percent before the reset.</summary>
     RunsOut,
@@ -88,7 +91,6 @@ public static class PaceCalculator
         }
 
         var projectedRecent = used + recentRate * remainingHours;
-        var projectedAverage = used + averageRate * remainingHours;
         var rate = requireAverage ? Math.Min(recentRate, averageRate) : recentRate;
         var projected = used + rate * remainingHours;
 
@@ -97,7 +99,9 @@ public static class PaceCalculator
         {
             verdict = PaceVerdict.RunsOut;
         }
-        else if (projected >= TightThreshold || (requireAverage && Math.Max(projectedRecent, projectedAverage) > 100))
+        // A busy day warns even while the average holds it back. An average that overshoots only because
+        // of an earlier burst does not: usage has slowed since, and the dashed projection follows the slower rate
+        else if (projected >= TightThreshold || (requireAverage && projectedRecent > 100))
         {
             verdict = PaceVerdict.Tight;
         }
