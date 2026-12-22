@@ -79,7 +79,7 @@ Good to know:
 
 - **Claude Code on this PC only.** Usage on claude.ai, in the desktop app or on another machine is not in these files and not in the totals.
 - **Totals are kept separately.** Claude Code deletes old transcripts after a while. ClaudeUsage keeps its own daily totals in `cost-ledger.json`, so the month stays correct. Usage from before the first run that is already deleted cannot be recovered.
-- **List prices, not your bill.** A subscription is not billed per token; the figure is a comparison value. Models missing from the built-in price table are priced from the table Claude Code caches in `%USERPROFILE%\.claude.json`; if a model has no price at all, the totals are marked with `≥`.
+- **List prices, not your bill.** A subscription is not billed per token; the figure is a comparison value. Models missing from the built-in price table are priced from the table Claude Code caches in `%USERPROFILE%\.claude.json`, which is read again as soon as a model without a price turns up; if a model has no price at all, the totals are marked with `≥`.
 - Days and months follow your local time zone.
 
 ## Troubleshooting

@@ -123,6 +123,16 @@ public class PriceTableTests
         Assert.Equal(expected, PriceTable.BaseName(key));
     }
 
+    [Theory]
+    [InlineData("claude-opus-5-6", 37.2)]
+    [InlineData("claude-opus-5-6:fast", 74.4)]
+    [InlineData("claude-sonnet-5-6", 18.6)]
+    public void The_5_6_models_are_built_in(string model, double perMillionOfEachKind)
+    {
+        Assert.True(new PriceTable().TryGet(model, out var price));
+        Assert.Equal(perMillionOfEachKind, price.Cost(new TokenCounts(1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000, 0)), 6);
+    }
+
     [Fact]
     public void Variants_use_their_own_price_or_fall_back_to_the_base_price()
     {
@@ -164,6 +174,7 @@ public class PriceTableTests
     }
 
     [Theory]
+    [InlineData("claude-opus-5-6", "Opus 5.6")]
     [InlineData("claude-opus-5-5", "Opus 5.5")]
     [InlineData("claude-fable-5-2", "Fable 5.2")]
     [InlineData("claude-opus-5", "Opus 5")]
@@ -172,6 +183,54 @@ public class PriceTableTests
     public void Display_names(string key, string expected)
     {
         Assert.Equal(expected, PriceTable.DisplayName(key));
+    }
+}
+
+public class PriceSourceTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 11, 28, 12, 0, 0);
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("claudeusage-tests-").FullName;
+
+    private string ConfigPath => Path.Combine(_dir, ".claude.json");
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private void WriteInputPrice(int dollars) => File.WriteAllText(ConfigPath,
+        "{\"additionalModelCostsCache\":{\"claude-nova-9\":{\"inputTokens\":" + dollars + ",\"outputTokens\":0}}}");
+
+    private static CostLedger LedgerWithNewModel()
+    {
+        var ledger = new CostLedger();
+        ledger.Add(new UsageEntry("msg_1", Now, "claude-nova-9", new TokenCounts(1_000_000, 0, 0, 0, 0, 0)), TimeZoneInfo.Utc, Now);
+        return ledger;
+    }
+
+    [Fact]
+    public void A_model_that_appears_while_running_is_priced_at_the_next_scan()
+    {
+        var ledger = LedgerWithNewModel();
+        var source = new PriceSource(ConfigPath);
+        File.WriteAllText(ConfigPath, "{}");
+        Assert.True(source.Summarize(ledger, Now, Now).HasUnpriced);
+
+        WriteInputPrice(3);
+        var summary = source.Summarize(ledger, Now, Now.AddMinutes(3));
+        Assert.False(summary.HasUnpriced);
+        Assert.Equal(3, summary.Today, 6);
+    }
+
+    [Fact]
+    public void Known_prices_are_read_again_only_after_some_hours()
+    {
+        var ledger = LedgerWithNewModel();
+        var source = new PriceSource(ConfigPath);
+        WriteInputPrice(3);
+        Assert.Equal(3, source.Summarize(ledger, Now, Now).Today, 6);
+
+        WriteInputPrice(4);
+        Assert.Equal(3, source.Summarize(ledger, Now, Now.AddMinutes(3)).Today, 6);
+        Assert.Equal(4, source.Summarize(ledger, Now, Now.AddHours(7)).Today, 6);
     }
 }
 

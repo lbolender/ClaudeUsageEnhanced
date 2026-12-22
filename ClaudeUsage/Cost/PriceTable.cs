@@ -16,7 +16,7 @@ public sealed record ModelPrice(double Input, double Output, double CacheWrite5m
 
 /// <summary>
 /// Anthropic's first-party API list prices. The built-in table was checked against the published
-/// price list in November 2026; models it does not know are looked up in the price table Claude
+/// price list in December 2026; models it does not know are looked up in the price table Claude
 /// Code caches in ~/.claude.json, so a newly released model is priced without an update.
 /// </summary>
 public sealed class PriceTable
@@ -32,6 +32,8 @@ public sealed class PriceTable
         ["claude-fable-5-2" + FastSuffix] = new(16, 80, 20, 32, 0.4),
         ["claude-fable-5-1"] = new(10, 50, 12.5, 20, 0.25),
         ["claude-fable-5"] = new(10, 50, 12.5, 20, 1),
+        ["claude-opus-5-6"] = new(4, 20, 5, 8, 0.2),
+        ["claude-opus-5-6" + FastSuffix] = new(8, 40, 10, 16, 0.4),
         ["claude-opus-5-5"] = new(4, 20, 5, 8, 0.2),
         ["claude-opus-5-5" + FastSuffix] = new(8, 40, 10, 16, 0.4),
         ["claude-opus-5"] = new(5, 25, 6.25, 10, 0.5),
@@ -39,6 +41,7 @@ public sealed class PriceTable
         ["claude-opus-4-7"] = new(5, 25, 6.25, 10, 0.5),
         ["claude-opus-4-6"] = new(5, 25, 6.25, 10, 0.5),
         ["claude-opus-4-5"] = new(5, 25, 6.25, 10, 0.5),
+        ["claude-sonnet-5-6"] = new(2, 10, 2.5, 4, 0.1),
         ["claude-sonnet-5-5"] = new(2, 10, 2.5, 4, 0.1),
         ["claude-sonnet-5"] = new(2, 10, 2.5, 4, 0.2),
         ["claude-sonnet-4-6"] = new(3, 15, 3.75, 6, 0.3),
