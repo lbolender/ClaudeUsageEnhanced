@@ -203,11 +203,29 @@ public class UsageHistoryTests : IDisposable
     }
 
     [Fact]
-    public void An_expired_window_has_no_view()
+    public void An_expired_window_keeps_its_chart_without_a_verdict_until_the_next_reading()
     {
         var history = new UsageHistory(null);
-        history.Record(UsageHistory.SessionKey, Start.AddMinutes(60), 10, Reset);
-        Assert.Null(history.GetView(UsageHistory.SessionKey, Reset.AddMinutes(1)));
+        history.Record(UsageHistory.SessionKey, Start.AddMinutes(60), 50, Reset);
+        Assert.Equal(PaceVerdict.RunsOut, history.GetView(UsageHistory.SessionKey, Start.AddMinutes(61))!.Pace.Verdict);
+
+        var view = history.GetView(UsageHistory.SessionKey, Reset.AddMinutes(1))!;
+        Assert.Equal(Reset, view.ResetsAt);
+        Assert.Single(view.Samples);
+        Assert.Equal(PaceVerdict.Unknown, view.Pace.Verdict);
+
+        history.Record(UsageHistory.SessionKey, Reset.AddMinutes(2), 0, Reset.AddHours(5));
+        Assert.Equal(Reset.AddHours(5), history.GetView(UsageHistory.SessionKey, Reset.AddMinutes(2))!.ResetsAt);
+    }
+
+    [Fact]
+    public void A_reading_is_outdated_once_a_limit_was_reset_after_it()
+    {
+        var fetched = Reset.AddMinutes(-1);
+        Assert.False(UsageHistory.ResetSince(fetched, Reset.AddSeconds(5), Reset, null));
+        Assert.True(UsageHistory.ResetSince(fetched, Reset.AddSeconds(10), null, Reset));
+        // Asked only once, even when the API still reports the old reset time
+        Assert.False(UsageHistory.ResetSince(Reset.AddSeconds(10), Reset.AddSeconds(40), Reset));
     }
 
     [Fact]

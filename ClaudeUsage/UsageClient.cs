@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ClaudeUsage.History;
 
 namespace ClaudeUsage;
 
@@ -80,7 +81,7 @@ public class UsageClient
     private const string ApiUrl = "https://api.anthropic.com/api/oauth/usage";
     private const string ApiVersion = "oauth-2025-04-20";
     private const string UserAgent = "claude-code/2.1.206";
-    private const int CacheMaxAgeSeconds = 180; // at most one request every 3 minutes
+    private const int CacheMaxAgeSeconds = 180; // at most one request every 3 minutes, plus one after a reset
     private const int ForcedMinAgeSeconds = 30; // a manual refresh still reuses data younger than this
     private const int BackoffBaseSeconds = 60;
     private const int BackoffMaxSeconds = 1800; // 30 minutes
@@ -152,7 +153,9 @@ public class UsageClient
     }
 
     private bool IsCacheFresh(int maxAgeSeconds) =>
-        _lastGood != null && (DateTime.UtcNow - _lastGood.FetchedAt).TotalSeconds < maxAgeSeconds;
+        _lastGood is { } last && (DateTime.UtcNow - last.FetchedAt).TotalSeconds < maxAgeSeconds
+        && !UsageHistory.ResetSince(last.FetchedAt, DateTime.UtcNow,
+            last.Limits.Select(l => l.ResetsAt).Append(last.SessionResetsAt).Append(last.WeeklyResetsAt));
 
     private async Task<UsageResult> FetchAsync()
     {

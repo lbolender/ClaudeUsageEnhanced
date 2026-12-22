@@ -1,11 +1,12 @@
 using ClaudeUsage.Cost;
+using ClaudeUsage.Host;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 
 namespace ClaudeUsage.Pages;
 
 /// <summary>Cost of the usage at API list prices: today, this month, per day and per model.</summary>
-internal sealed class CostPage : ContentPage
+internal sealed partial class CostPage : LiveContentPage
 {
     private readonly CostService _cost;
     private DateTime _drawnAt = DateTime.MinValue;

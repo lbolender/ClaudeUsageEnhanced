@@ -1,11 +1,12 @@
 using ClaudeUsage.Cost;
 using ClaudeUsage.History;
+using ClaudeUsage.Host;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 
 namespace ClaudeUsage.Pages;
 
-internal sealed class UsagePage : ContentPage
+internal sealed partial class UsagePage : LiveContentPage
 {
     private readonly UsageClient _client;
     private readonly UsageSettings _settings;

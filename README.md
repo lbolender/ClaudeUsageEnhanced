@@ -51,7 +51,7 @@ If you get a "script disabled" error running either script: `Set-ExecutionPolicy
 
 ## How it Works
 
-ClaudeUsage reads your Claude Code OAuth token from `%USERPROFILE%\.claude\.credentials.json` and fetches live usage data from `https://api.anthropic.com/api/oauth/usage` at most every 3 minutes. The dock band redraws every 30 seconds from that cache; after a failed request it waits with exponential backoff (1 to 30 minutes, or longer if the API asks for it).
+ClaudeUsage reads your Claude Code OAuth token from `%USERPROFILE%\.claude\.credentials.json` and fetches live usage data from `https://api.anthropic.com/api/oauth/usage` at most every 3 minutes, and once more right after a limit was reset. The dock band redraws every 30 seconds from that cache; after a failed request it waits with exponential backoff (1 to 30 minutes, or longer if the API asks for it).
 
 No token is logged or displayed. The endpoint is internal/undocumented (the same one Claude Code's own UI uses to show its rate limits), so it can change without notice.
 

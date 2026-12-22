@@ -16,9 +16,11 @@ internal static class UsageCard
 
     public static bool IsLow(int percentLeft) => percentLeft < LowThreshold;
 
-    private sealed record Limit(string Key, string Label, int PercentLeft, string Resets)
+    private sealed record Limit(string Key, string Label, int PercentLeft, DateTime? ResetsAt, string ResetFormat)
     {
         public bool Low => IsLow(PercentLeft);
+
+        public string Resets => "Resets " + FormatReset(ResetsAt, ResetFormat);
 
         /// <summary>History of the current window; only set in the pace layout.</summary>
         public PaceView? Pace { get; init; }
@@ -50,7 +52,10 @@ internal static class UsageCard
             if (layout == UsageSettings.LayoutPace && history != null)
             {
                 var now = DateTime.UtcNow;
-                limits = limits.Select(l => l with { Pace = WithoutPrevious(history.GetView(l.Key, now), !showPrevious) }).ToList();
+                // Without a reset time no window is running, and the last recorded one is not what the value belongs to
+                limits = limits.Select(l => l.ResetsAt == null
+                    ? l
+                    : l with { Pace = WithoutPrevious(history.GetView(l.Key, now), !showPrevious) }).ToList();
             }
             var blocks = layout switch
             {
@@ -79,12 +84,12 @@ internal static class UsageCard
     {
         var limits = new List<Limit>
         {
-            new(UsageHistory.SessionKey, "Session (5h)", Percent(snapshot.SessionLeftPercent), "Resets " + FormatReset(snapshot.SessionResetsAt, "HH:mm")),
-            new(UsageHistory.WeekKey, "Week (all models)", Percent(snapshot.WeeklyLeftPercent), "Resets " + FormatReset(snapshot.WeeklyResetsAt, "ddd HH:mm")),
+            new(UsageHistory.SessionKey, "Session (5h)", Percent(snapshot.SessionLeftPercent), snapshot.SessionResetsAt, "HH:mm"),
+            new(UsageHistory.WeekKey, "Week (all models)", Percent(snapshot.WeeklyLeftPercent), snapshot.WeeklyResetsAt, "ddd HH:mm"),
         };
         // The designs cover up to four limits: the two general ones and up to two per-model ones
         limits.AddRange(snapshot.ModelLimits.Take(2).Select(l => new Limit(
-            UsageHistory.ModelKey(l.ModelDisplayName!), $"Week — {l.ModelDisplayName}", Math.Clamp(l.PercentLeft, 0, 100), "Resets " + FormatReset(l.ResetsAt, "ddd HH:mm"))));
+            UsageHistory.ModelKey(l.ModelDisplayName!), $"Week — {l.ModelDisplayName}", Math.Clamp(l.PercentLeft, 0, 100), l.ResetsAt, "ddd HH:mm")));
         return limits;
     }
 
