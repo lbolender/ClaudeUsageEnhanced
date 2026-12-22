@@ -1,6 +1,11 @@
 # ClaudeUsage - full build + sign + install (re-run after every code change)
 # Run from a normal PowerShell prompt; UAC will be prompted for the install step.
 
+param(
+  # Leaves Command Palette running; it reconnects to the updated extension on its own
+  [switch]$NoRestart
+)
+
 $ErrorActionPreference = "Stop"
 $proj = Join-Path $PSScriptRoot "ClaudeUsage"
 $bin = Join-Path $proj "bin"
@@ -71,10 +76,12 @@ $installed = (Get-AppxPackage -Name $identity.Name).Version
 if ($installed -ne $identity.Version) { throw "Installed version $installed does not match manifest $($identity.Version) - install failed" }
 
 Write-Host ""
-Write-Host "Restarting CmdPal..."
-Get-Process -Name "Microsoft.CmdPal.UI" -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Seconds 2
-explorer.exe "shell:AppsFolder\Microsoft.CommandPalette_8wekyb3d8bbwe!App"
+if (-not $NoRestart) {
+  Write-Host "Restarting CmdPal..."
+  Get-Process -Name "Microsoft.CmdPal.UI" -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep -Seconds 2
+  explorer.exe "shell:AppsFolder\Microsoft.CommandPalette_8wekyb3d8bbwe!App"
+}
 
 Write-Host ""
 Write-Host "Done. Verify:"
