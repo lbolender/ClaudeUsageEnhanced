@@ -56,6 +56,15 @@ public sealed class UsageHistory
 
     public static TimeSpan WindowLength(string key) => key == SessionKey ? TimeSpan.FromHours(5) : TimeSpan.FromDays(7);
 
+    /// <summary>
+    /// Whether one of the limits was reset after the reading of <paramref name="fetchedAt"/>, which makes
+    /// it outdated however young it is. The API gets a few seconds to switch to the new window.
+    /// </summary>
+    public static bool ResetSince(DateTime fetchedAt, DateTime now, params IEnumerable<DateTime?> resets) =>
+        resets.Any(reset => reset + ResetGrace is { } due && fetchedAt < due && due <= now);
+
+    private static readonly TimeSpan ResetGrace = TimeSpan.FromSeconds(10);
+
     private static TimeSpan Lookback(string key) => key == SessionKey ? TimeSpan.FromMinutes(45) : TimeSpan.FromHours(24);
 
     /// <summary>Adds a reading. Readings without a reset time cannot be placed in a window and are skipped.</summary>
@@ -157,7 +166,11 @@ public sealed class UsageHistory
         return new Applied(newWindow, written);
     }
 
-    /// <summary>Chart data and verdict of a limit's current window; null when nothing usable is recorded.</summary>
+    /// <summary>
+    /// Chart data and verdict of a limit's newest window; null when nothing is recorded. A window that
+    /// has ended is still returned, but without a verdict: until the first reading of the next one
+    /// arrives, its values are the ones on display.
+    /// </summary>
     public PaceView? GetView(string key, DateTime now)
     {
         lock (_lock)
@@ -168,15 +181,10 @@ public sealed class UsageHistory
             }
 
             var window = windows[^1];
-            if (now >= window.ResetsAt)
-            {
-                return null;
-            }
-
             // A held verdict keeps the time and projection it was shown with; the fresh result
             // belongs to another verdict (taking only its time left "runs out" without one)
             var pace = RawPace(key, window, now);
-            if (_smoothers.TryGetValue(key, out var smoother) && smoother.ShownResult is { } shown && shown.Verdict != pace.Verdict)
+            if (now < window.ResetsAt && _smoothers.TryGetValue(key, out var smoother) && smoother.ShownResult is { } shown && shown.Verdict != pace.Verdict)
             {
                 pace = shown;
             }
