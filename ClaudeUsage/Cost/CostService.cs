@@ -10,15 +10,12 @@ internal sealed class CostService
 {
     private const int MinScanSeconds = 170;      // in step with the usage polling
     private const int ForcedMinScanSeconds = 20; // a manual refresh
-    private static readonly TimeSpan PriceCacheMaxAge = TimeSpan.FromHours(6);
 
     private readonly string _ledgerPath;
     private readonly string _transcriptRoot;
-    private readonly string _claudeJsonPath;
     private readonly Lock _lock = new();
     private readonly CostLedger _ledger;
-    private PriceTable _prices = new();
-    private DateTime _pricesReadAt = DateTime.MinValue;
+    private readonly PriceSource _prices;
     private DateTime _lastScan = DateTime.MinValue;
     private int _scanning;
     private volatile CostSummary? _summary;
@@ -31,13 +28,13 @@ internal sealed class CostService
         _ledgerPath = ledgerPath;
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _transcriptRoot = Path.Combine(profile, ".claude", "projects");
-        _claudeJsonPath = Path.Combine(profile, ".claude.json");
+        _prices = new PriceSource(Path.Combine(profile, ".claude.json"));
 
         _ledger = CostLedger.Load(ledgerPath);
         // A saved ledger gives numbers right away; the first scan only has to add what is new
         if (_ledger.Files.Count > 0)
         {
-            _summary = _ledger.Summarize(DateTime.Now, _prices);
+            _summary = _ledger.Summarize(DateTime.Now, _prices.Current);
         }
         RequestScan();
     }
@@ -53,7 +50,7 @@ internal sealed class CostService
             {
                 try
                 {
-                    _summary = summary = _ledger.Summarize(DateTime.Now, _prices);
+                    _summary = summary = _ledger.Summarize(DateTime.Now, _prices.Current);
                 }
                 finally
                 {
@@ -99,12 +96,6 @@ internal sealed class CostService
         CostSummary after;
         lock (_lock)
         {
-            if (DateTime.UtcNow - _pricesReadAt > PriceCacheMaxAge)
-            {
-                _prices = new PriceTable(PriceTable.ReadClaudeCodeCache(_claudeJsonPath));
-                _pricesReadAt = DateTime.UtcNow;
-            }
-
             var now = DateTime.Now;
             changed = TranscriptScanner.Scan(_transcriptRoot, _ledger, TimeZoneInfo.Local, now);
             if (changed)
@@ -118,7 +109,7 @@ internal sealed class CostService
                     DebugLog.WriteLine($"Cost: saving the ledger failed: {ex.GetType().Name}: {ex.Message}");
                 }
             }
-            _summary = after = _ledger.Summarize(now, _prices);
+            _summary = after = _prices.Summarize(_ledger, now, DateTime.UtcNow);
         }
 
         DebugLog.WriteLine(string.Create(CultureInfo.InvariantCulture,
