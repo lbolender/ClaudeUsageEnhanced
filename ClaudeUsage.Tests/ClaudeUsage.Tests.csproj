@@ -17,6 +17,7 @@
     <Compile Include="..\ClaudeUsage\Cost\PriceTable.cs" LinkBase="Cost" />
     <Compile Include="..\ClaudeUsage\Cost\CostLedger.cs" LinkBase="Cost" />
     <Compile Include="..\ClaudeUsage\Cost\PriceSource.cs" LinkBase="Cost" />
+    <Compile Include="..\ClaudeUsage\Host\LiveHandlers.cs" LinkBase="Host" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@ using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using ClaudeUsage.Cost;
 using ClaudeUsage.History;
+using ClaudeUsage.Host;
 using ClaudeUsage.Pages;
 
 namespace ClaudeUsage.Bands;
@@ -13,17 +14,18 @@ internal sealed class UsageBand
     private readonly UsageSettings _settings;
     private readonly UsageHistory _history;
     private readonly CostService _cost;
-    private readonly WrappedDockItem _dockItem;
-    private readonly ListItem _sessionItem;
-    private readonly ListItem _weeklyItem;
-    private readonly ListItem _modelItem;
-    private readonly ListItem _costItem;
+    private readonly LiveDockList _dockList;
+    private readonly CommandItem _dockItem;
+    private readonly LiveListItem _sessionItem;
+    private readonly LiveListItem _weeklyItem;
+    private readonly LiveListItem _modelItem;
+    private readonly LiveListItem _costItem;
     // Starts visible: if the host ignores a later Items change, a plan without a model limit
     // merely keeps a "—" item instead of a plan with one never getting it
     private bool _modelVisible = true;
     private bool _costVisible;
 
-    public WrappedDockItem DockItem => _dockItem;
+    public ICommandItem DockItem => _dockItem;
     public int RefreshSeconds => 30;
 
     public UsageBand(UsageClient client, UsagePage page, CostPage costPage, UsageSettings settings, UsageHistory history, CostService cost)
@@ -32,17 +34,18 @@ internal sealed class UsageBand
         _settings = settings;
         _history = history;
         _cost = cost;
-        _sessionItem = new ListItem(page);
-        _weeklyItem = new ListItem(page);
-        _modelItem = new ListItem(page) { Title = "—" };
-        _costItem = new ListItem(costPage)
+        _sessionItem = new LiveListItem(page);
+        _weeklyItem = new LiveListItem(page);
+        _modelItem = new LiveListItem(page) { Title = "—" };
+        _costItem = new LiveListItem(costPage)
         {
             Title = "…",
             Subtitle = "today · API value",
             Icon = IconHelpers.FromRelativePaths("Assets\\icons\\cost-light.svg", "Assets\\icons\\cost-dark.svg"),
         };
         _costVisible = settings.DockCost;
-        _dockItem = new WrappedDockItem(Items(), "claudeusage.dock.usage", "Claude Usage");
+        _dockList = new LiveDockList(Items(), "claudeusage.dock.usage", "Claude Usage");
+        _dockItem = new CommandItem(_dockList) { Title = "Claude Usage" };
         _client.Updated += Render;
         _cost.Updated += RenderCost;
         // A different icon set applies immediately; the icon keys include the set, so a re-render swaps them
@@ -194,7 +197,7 @@ internal sealed class UsageBand
             }
             _modelVisible = model;
             _costVisible = cost;
-            _dockItem.Items = Items();
+            _dockList.SetItems(Items());
         }
     }
 
