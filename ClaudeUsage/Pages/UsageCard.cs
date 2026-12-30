@@ -11,6 +11,21 @@ namespace ClaudeUsage.Pages;
 /// </summary>
 internal static class UsageCard
 {
+    /// <summary>
+    /// Width a card has in the dock flyout: Command Palette (since PowerToys 0.103) gives the page a fixed 498 px
+    /// column, less the insets of the page and the card. The card may be up to about 420 px high before
+    /// the page scrolls. Opened from the palette window it is wider, so nothing may rely on this width.
+    /// </summary>
+    internal const int ContentWidth = 450;
+
+    // Label column: the longest label with the warning triangle behind it
+    private const int LabelWidth = 140;
+
+    // Inner padding of a tile on each side, and the gaps between columns (host config of Command Palette)
+    private const int TilePadding = 12;
+    private const int DefaultGap = 8;
+    private const int MediumGap = 16;
+
     /// <summary>A limit counts as running low below this many percent left.</summary>
     public const int LowThreshold = 20;
 
@@ -116,35 +131,39 @@ internal static class UsageCard
             : ColumnSet(null, plan, Col("stretch", Text(costLine, "small", subtle: true, align: "center")), Col("auto", updated));
     }
 
-    // ── Pace: one line per limit with the burn-down chart of its window and a verdict ──
+    // ── Pace: one line per limit, its texts on the left and the burn-down chart of its window beside them ──
 
     private static IEnumerable<JsonNode> Pace(List<Limit> limits, string color)
     {
-        // The charts take the flyout height that is left (about 330 px, see docs/design/handoff);
-        // four limits only fit with a lower chart and a smaller value. Fewer than three keep the
-        // height of three: taller charts look squat at this width.
+        // All texts share one column, so the chart gets the rest of the narrow flyout. The heights use
+        // up what the flyout can grow to; four limits only fit with a lower chart and a smaller value.
+        // Two keep the height of three: taller charts look squat at this width.
         var compact = limits.Count > 3;
-        var chartHeight = compact ? 48 : 76;
-        const int chartWidth = 344;
+        var chartHeight = compact ? 76 : 104;
+        const int chartWidth = ContentWidth - LabelWidth - MediumGap;
         return limits.Select(limit =>
         {
             var chart = limit.Pace != null
                 ? Image(UsageGraphics.Pace(chartWidth, chartHeight, limit.Pace, limit.Warn, color), chartWidth, chartHeight)
                 // Nothing recorded yet (or no reset time): the plain bar still shows the level
-                : Image(UsageGraphics.Bar(chartWidth, 8, limit.PercentLeft, limit.Low, color), chartWidth, 8);
-            var value = new List<JsonNode> { Value(limit.PercentLeft, compact ? "large" : "extraLarge", align: "right") };
+                : BarImage(chartWidth, 8, limit.PercentLeft, limit.Low, color);
+            // Keeps the charts on the right edge where the page is wider than the flyout
+            chart["horizontalAlignment"] = "right";
+            var texts = new List<JsonNode>
+            {
+                Label(limit, bold: true),
+                Value(limit.PercentLeft, compact ? "large" : "extraLarge", spacing: "none"),
+            };
             var verdict = limit.Pace != null ? DescribePace(limit.Pace.Pace) : "";
             if (verdict.Length > 0)
             {
-                value.Add(Text(verdict, "small", subtle: true, align: "right", spacing: "none"));
+                texts.Add(Text(verdict, "small", subtle: true, spacing: "none"));
             }
+            texts.Add(Text(limit.Resets, "small", subtle: true, spacing: "none"));
             return (JsonNode)Container(
                 ColumnSet(null,
-                    VCenter(Col("190px",
-                        Label(limit, bold: true),
-                        Text(limit.Resets, "small", subtle: true, spacing: "small"))),
-                    VCenter(Col("stretch", chart), "large"),
-                    VCenter(Col("132px", value.ToArray()), "large")),
+                    VCenter(Col($"{LabelWidth}px", texts.ToArray())),
+                    VCenter(Col("stretch", chart), "medium")),
                 separator: true, spacing: "medium");
         });
     }
@@ -175,50 +194,67 @@ internal static class UsageCard
 
     // ── B · rows: one line per limit on the base surface, separator above each ──
 
-    private static IEnumerable<JsonNode> Rows(List<Limit> limits, string color) =>
-        limits.Select(limit => (JsonNode)Container(
+    private static IEnumerable<JsonNode> Rows(List<Limit> limits, string color)
+    {
+        const int valueWidth = 104;
+        const int barWidth = ContentWidth - LabelWidth - valueWidth - 2 * MediumGap;
+        return limits.Select(limit => (JsonNode)Container(
             ColumnSet(null,
-                Col("190px",
+                Col($"{LabelWidth}px",
                     Label(limit, bold: true),
                     Text(limit.Resets, "small", subtle: true, spacing: "small")),
-                VCenter(Col("stretch", Image(UsageGraphics.Bar(384, 8, limit.PercentLeft, limit.Low, color), 384, 8)), "large"),
-                VCenter(Col("96px", Value(limit.PercentLeft, "extraLarge", align: "right")), "large")),
+                VCenter(Col("stretch", BarImage(barWidth, 8, limit.PercentLeft, limit.Low, color)), "medium"),
+                VCenter(Col($"{valueWidth}px", Value(limit.PercentLeft, "extraLarge", align: "right")), "medium")),
             separator: true, spacing: "medium"));
+    }
 
-    // ── A · tiles: one equally wide tile per limit ──
+    // Tiles and rings: up to three side by side, four as 2 × 2
+    private static int PerRow(int count) => count == 4 ? 2 : count;
+
+    // Width inside a tile when that many share the row
+    private static int TileWidth(int perRow) => (ContentWidth - DefaultGap * (perRow - 1)) / perRow - 2 * TilePadding;
+
+    private static IEnumerable<JsonNode> Grid(List<Limit> limits, Func<Limit, JsonObject> tile) =>
+        limits.Chunk(PerRow(limits.Count)).Select((row, index) => (JsonNode)ColumnSet(index == 0 ? "medium" : "default",
+            row.Select(limit => Col("stretch", tile(limit))).ToArray()));
+
+    // ── A · tiles: one equally wide tile per limit (4 → 2 × 2) ──
 
     private static IEnumerable<JsonNode> Tiles(List<Limit> limits, string color)
     {
-        // Content width 730 px, 8 px between tiles, 16 px tile padding on each side
-        var barWidth = (730 - 8 * (limits.Count - 1)) / limits.Count - 32;
-        var columns = limits.Select(limit => Col("stretch", Tile(
+        var perRow = PerRow(limits.Count);
+        var barWidth = TileWidth(perRow);
+        return Grid(limits, limit => Tile(
         [
-            Label(limit, subtle: true),
-            Value(limit.PercentLeft, "extraLarge", spacing: "medium"),
-            Image(UsageGraphics.Bar(barWidth, 6, limit.PercentLeft, limit.Low, color), barWidth, 6, spacing: "medium"),
-            Text(limit.Resets, "small", subtle: true, spacing: "medium"),
-        ])));
-        return [ColumnSet("medium", columns.ToArray())];
+            // Three to a row leave no room for the longest label and the warning triangle at full size
+            Label(limit, subtle: true, small: perRow > 2),
+            Value(limit.PercentLeft, "extraLarge", spacing: "small"),
+            BarImage(barWidth, 6, limit.PercentLeft, limit.Low, color, spacing: "default"),
+            Text(limit.Resets, "small", subtle: true, spacing: "default"),
+        ]));
     }
 
-    // ── C · rings: tiles in a grid (2 → 2 columns, 3 → 3 columns, 4 → 2 × 2), ring on the left ──
+    // ── C · rings: tiles in a grid, ring on the left; three to a row have it above the texts ──
 
     private static IEnumerable<JsonNode> Rings(List<Limit> limits, string color)
     {
-        var perRow = limits.Count == 4 ? 2 : limits.Count;
-        return limits.Chunk(perRow).Select((row, index) => (JsonNode)ColumnSet(index == 0 ? "medium" : "default",
-            row.Select(limit => Col("stretch", Tile(
+        var stacked = PerRow(limits.Count) > 2;
+        return Grid(limits, limit =>
+        {
+            var ring = Image(UsageGraphics.Ring(72, 8, limit.PercentLeft, limit.Low, color), 72, 72);
+            JsonNode[] texts =
             [
-                ColumnSet(null,
-                    Col("auto", Image(UsageGraphics.Ring(72, 8, limit.PercentLeft, limit.Low, color), 72, 72)),
-                    VCenter(Col("stretch",
-                        Value(limit.PercentLeft, "extraLarge"),
-                        Label(limit, spacing: "small"),
-                        Text(limit.Resets, "small", subtle: true, spacing: "small")), "medium")),
-            ]))).ToArray()));
+                Value(limit.PercentLeft, "extraLarge", spacing: stacked ? "default" : null),
+                Label(limit, spacing: "small", small: true),
+                Text(limit.Resets, "small", subtle: true, spacing: "small"),
+            ];
+            return Tile(stacked
+                ? [ring, .. texts]
+                : [ColumnSet(null, Col("auto", ring), VCenter(Col("stretch", texts), "default"))]);
+        });
     }
 
-    // ── D · focus: the tightest limit large on the left, the others compact beside it ──
+    // ── D · focus: the tightest limit large at the top, the others compact below it ──
 
     private static IEnumerable<JsonNode> Focus(List<Limit> limits, string color)
     {
@@ -232,27 +268,22 @@ internal static class UsageCard
                     Label(main, bold: true, spacing: "small"),
                     Text(main.Resets, "small", subtle: true, spacing: "small")), "large")),
         ]);
+        mainTile["spacing"] = "medium";
 
         // The others keep their original order
-        var compact = limits.Where(l => !ReferenceEquals(l, main)).Select((limit, index) =>
-        {
-            var tile = Tile(
-            [
-                ColumnSet(null,
-                    VCenter(Col("150px",
-                        Label(limit),
-                        Text(limit.Resets, "small", subtle: true, spacing: "small"))),
-                    VCenter(Col("stretch", Image(UsageGraphics.Bar(132, 6, limit.PercentLeft, limit.Low, color), 132, 6)), "large"),
-                    VCenter(Col("76px", Value(limit.PercentLeft, "medium", align: "right")), "large")),
-            ]);
-            if (index > 0)
-            {
-                tile["spacing"] = "default";
-            }
-            return (JsonNode)tile;
-        });
+        const int valueWidth = 76;
+        const int barWidth = ContentWidth - 2 * TilePadding - LabelWidth - valueWidth - 2 * MediumGap;
+        var compact = limits.Where(l => !ReferenceEquals(l, main)).Select(limit => SetSpacing(Tile(
+        [
+            ColumnSet(null,
+                VCenter(Col($"{LabelWidth}px",
+                    Label(limit),
+                    Text(limit.Resets, "small", subtle: true, spacing: "small"))),
+                VCenter(Col("stretch", BarImage(barWidth, 6, limit.PercentLeft, limit.Low, color)), "medium"),
+                VCenter(Col($"{valueWidth}px", Value(limit.PercentLeft, "medium", align: "right")), "medium")),
+        ]), "default"));
 
-        return [ColumnSet("medium", Col("300px", mainTile), Col("stretch", compact.ToArray()))];
+        return [mainTile, .. compact];
     }
 
     // ── Error without data: symbol, title and hint ──
@@ -295,9 +326,9 @@ internal static class UsageCard
     // ── Adaptive Card element helpers ──
 
     // Label of a limit; a running-low limit gets the warning triangle right after it
-    private static JsonObject Label(Limit limit, bool bold = false, bool subtle = false, string? spacing = null)
+    private static JsonObject Label(Limit limit, bool bold = false, bool subtle = false, string? spacing = null, bool small = false)
     {
-        var label = Text(limit.Label, "default", bold: bold, subtle: subtle, spacing: spacing);
+        var label = Text(limit.Label, small ? "small" : "default", bold: bold, subtle: subtle, spacing: spacing);
         if (!limit.Warn)
         {
             return label;
@@ -409,6 +440,13 @@ internal static class UsageCard
         }
         return image;
     }
+
+    /// <summary>
+    /// Bar that fills its column: drawn at the width it has in the flyout, but asking for more than any
+    /// column offers. The host cuts that down to the column and stretches the drawing into it.
+    /// </summary>
+    internal static JsonObject BarImage(int width, int height, int percentLeft, bool low, string color, string? spacing = null) =>
+        Image(UsageGraphics.Bar(width, height, percentLeft, low, color), 2000, height, spacing);
 
     /// <summary>Percent and "left" as two text runs on one baseline.</summary>
     private static JsonObject Value(int percentLeft, string size, string? align = null, string? spacing = null)
