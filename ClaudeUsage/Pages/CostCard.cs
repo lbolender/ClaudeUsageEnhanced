@@ -13,8 +13,10 @@ internal static class CostCard
 {
     // The page has room for this many model lines; the cheapest ones are summed up as "Other"
     private const int MaxModelRows = 4;
-    private const int ChartWidth = 730;
-    private const int ChartHeight = 72;
+    private const int ChartWidth = UsageCard.ContentWidth;
+    private const int ChartHeight = 128;
+    // What the text columns of a model line and the gaps between them leave of the flyout's width
+    private const int BarWidth = UsageCard.ContentWidth - 132 - 68 - 88 - 32;
 
     /// <param name="color">Series color of the columns and bars (see <see cref="SystemAccent"/>).</param>
     public static string Build(CostSummary? summary, string color = UsageGraphics.Fill)
@@ -123,10 +125,10 @@ internal static class CostCard
         {
             var share = largest > 0 ? (int)Math.Round(row.Month / largest * 100) : 0;
             var line = ColumnSet(index == 0 ? "medium" : "small",
-                Col("150px", Text(row.Name, "default")),
-                VCenter(Col("stretch", Image(UsageGraphics.Bar(340, 6, share, low: false, color), 340, 6)), "large"),
-                Col("110px", Text(CostFormat.Money(row.Month), "default", bold: true, align: "right")),
-                Col("90px", Text(row.Today > 0 ? CostFormat.Money(row.Today) + " today" : "", "small", subtle: true, align: "right")));
+                Col("132px", Text(row.Name, "default")),
+                VCenter(Col("stretch", BarImage(BarWidth, 6, share, low: false, color)), "medium"),
+                Col("68px", Text(CostFormat.Money(row.Month), "default", bold: true, align: "right")),
+                Col("88px", Text(row.Today > 0 ? CostFormat.Money(row.Today) + " today" : "", "small", subtle: true, align: "right")));
             if (index == 0)
             {
                 line["separator"] = true;

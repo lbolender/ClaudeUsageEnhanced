@@ -304,3 +304,22 @@ Stand: 08.12.2026. Ersetzt in Abschnitt 10 die Diagrammhöhen in der Tabelle „
 - Anderer Monitor bzw. andere Skalierung: Inhalt und Fenster rechnen beide in effektiven Pixeln, die Optik sollte gleich bleiben.
 - 2 Limits mit 76 px (geprüft nur mit 96 px).
 - 4 Limits mit dem Urteil `Runs out Mon 21:00`: Der Text bricht nicht um (`wrap` aus), geschätzt etwa 113 von 132 px breit; prüfen, dass er nicht abgeschnitten wird.
+
+## 13. Nachtrag: Schmales Dock-Flyout ab PowerToys 0.103
+
+Stand: 30.12.2026. Ersetzt die Breiten in den Abschnitten 3 bis 12 und die Diagrammhöhen aus Abschnitt 12.
+
+PowerToys 0.103 öffnet Dock-Einträge nicht mehr im Palette-Fenster (800 × 480 px), sondern in einem eigenen Flyout (microsoft/PowerToys#51092, `DockPageControl.xaml`): Seite fest **498 px** breit, Flyout höchstens 560 px hoch und sonst so hoch wie sein Inhalt. Nach Abzug der Ränder bleiben der Karte **450 px** Breite und etwa 420 px Höhe; mit Kopf- und Befehlszeile darf die Seite 470 px hoch sein. Aus der Palette geöffnet ist die Seite weiterhin breiter.
+
+| Karte | Maße |
+|---|---|
+| Pace | Alle Texte in einer Spalte links (140 px: Bezeichnung, Wert, Urteil, Reset). Diagramm rechts daneben **294 × 104 px** bei bis zu 3 Limits, **294 × 76 px** bei 4. Im breiten Fenster steht es am rechten Rand. |
+| Rows | Bezeichnung 140 px · Balken dehnt sich (174 px) · Wert 104 px, Abstand 16 px |
+| Tiles | 4 Limits als 2 × 2. Bei 3 Limits Bezeichnung in kleiner Schrift, damit das Warndreieck Platz hat. |
+| Rings | Bei 3 Limits Ring über dem Text, sonst links daneben. Bezeichnung klein. |
+| Focus | Hauptkachel in voller Breite oben, die übrigen Limits darunter |
+| Kostenseite | Säulendiagramm 450 × **128 px**; Modellzeile 132 px · Balken dehnt sich (130 px) · 68 px · 88 px |
+
+Balken füllen ihre Spalte in jeder Breite.
+
+Geprüft mit dem Renderer und der Host-Konfiguration von PowerToys 0.103.3622 in 498 und 798 px Breite, nicht am Gerät: Alle Karten bleiben unter 470 px, die höchste ist Pace mit 4 Limits und dreizeiligem Hinweis auf veraltete Daten (468 px).
